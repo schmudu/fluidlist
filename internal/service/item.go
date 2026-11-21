@@ -18,26 +18,64 @@ type Item struct {
 }
 
 const (
+	HashFullLength = 64
 	ItemsDelimiter = ","
 	HashMinLength  = 4
 )
 
-func RemoveItems(listPath string, hashes []string) {
+// verifies from list of hashes that the files exist
+func getValidItems(hashes []string) map[string]bool {
 	validItems := make(map[string]bool)
+	var ok bool
+	var error error
+	var filePath string
 
 	// validate file exists
 	for _, hash := range hashes {
-		path := buildItemPath(hash)
-		ok := common.FileExists(path)
+		filePath = ""
+		fmt.Printf("Length %d\n", len(hash))
+		// test if hash is full length
 
-		// to make it more efficient, create a map of all the items to delete,
-		// then have a whitelist to delete when traversing the list of items
+		if len(hash) <= HashMinLength || len(hash) > HashFullLength {
+			fmt.Printf("WARNING: Skipping invalid hash %s.  Hash must be at least greater than %d and less than %d\n", hash, HashMinLength, HashFullLength)
+			continue
+		} else if len(hash) == HashFullLength {
+			// verify file exists
+			path := buildItemPath(hash)
+			ok = common.FileExists(path)
+		} else {
+			// verify that only one file with prefix exists
+			itemSubFolder, _ := getItemPath(hash)
+			folderPath, filePrefix := buildItemPathShortHash(hash)
+			fmt.Printf("===DEBUG: folderPath %s filePrefix: %s\n", folderPath, filePrefix)
+			ok, filePath, error = common.HasFileWithPrefix(folderPath, itemSubFolder, filePrefix)
+			if ok {
+				fmt.Printf("Found file with prefix: %s\n", hash)
+			}
+			if error != nil {
+				fmt.Printf("WARNING: Skipping invalid hash %s.  Error:%s\n", hash, error.Error())
+				continue
+			}
+		}
+
 		if ok {
-			validItems[hash] = true
+			if filePath != "" {
+				// add filePath to map, not prefix
+				fmt.Printf("===DEBUG: Looking for file at path: %s\n", filePath)
+				validItems[filePath] = true
+			} else {
+				// add hash to map
+				validItems[hash] = true
+			}
 		} else {
 			fmt.Printf("Item with checksum %s does not exist.  Skipping item deletion.\n", hash)
 		}
 	}
+	return validItems
+}
+
+func RemoveItems(listPath string, hashes []string) {
+	validItems := getValidItems(hashes)
 
 	// remove items from list
 	deleteItemsFromList(listPath, validItems)
@@ -217,11 +255,16 @@ func getDefaultCompletion() string {
 	return "false"
 }
 
+func buildItemPathShortHash(checksum string) (string, string) {
+	return GetItemsPath() + "/" + checksum[0:HashMinLength], checksum[HashMinLength:]
+}
+
 func buildItemPath(checksum string) string {
 	// returns folder, filename
 	if len(checksum) < HashMinLength {
 		return ""
 	}
+	fmt.Printf("==DEBUG: building item path %s\n", GetItemsPath()+"/"+checksum[0:HashMinLength]+"/"+checksum[HashMinLength:])
 	return GetItemsPath() + "/" + checksum[0:HashMinLength] + "/" + checksum[HashMinLength:]
 }
 

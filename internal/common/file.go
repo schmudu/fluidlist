@@ -29,6 +29,50 @@ func FileExists(path string) bool {
 	return !info.IsDir()
 }
 
+func RemoveFileWithPrefix(dir string, prefix string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+
+	for _, entry := range entries {
+		// !entry.IsDir() ensures we only match files, not subdirectories
+		if !entry.IsDir() && strings.HasPrefix(entry.Name(), prefix) {
+			err = os.Remove(dir + "/" + entry.Name())
+			if err != nil {
+				fmt.Printf("Error removing file: %s\n", err)
+			}
+		}
+	}
+}
+
+// verifies that only one file with that prefix exists
+func HasFileWithPrefix(dir string, subFolder string, prefix string) (bool, string, error) {
+	var matches []string
+	fmt.Printf("Checking dir %s with prefix %s\n", dir, prefix)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, "", err
+	}
+
+	for _, entry := range entries {
+		// !entry.IsDir() ensures we only match files, not subdirectories
+		if !entry.IsDir() && strings.HasPrefix(entry.Name(), prefix) {
+			matches = append(matches, subFolder+entry.Name())
+		}
+	}
+
+	// only return true if there is one match
+	// return false if there is one or more
+	if len(matches) == 1 {
+		return true, matches[0], nil
+	} else if len(matches) > 1 {
+		return false, "", errors.New(fmt.Sprintf("Multiple matches found for prefix %s", prefix))
+	} else {
+		return false, "", errors.New(fmt.Sprintf("No match found for prefix %s", prefix))
+	}
+}
+
 func AppendToFile(path string, content string) error {
 	// Open the file in append mode, creating it if it doesn't exist
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
