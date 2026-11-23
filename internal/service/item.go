@@ -1,10 +1,13 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/schmudu/fluidlist/internal/common"
@@ -18,9 +21,10 @@ type Item struct {
 }
 
 const (
-	HashFullLength = 64
-	ItemsDelimiter = ","
-	HashMinLength  = 4
+	HashFullLength        = 64
+	ItemsDelimiter        = ","
+	HashMinLength         = 4
+	ListNumHashCharacters = 10
 )
 
 // verifies from list of hashes that the files exist
@@ -33,7 +37,6 @@ func getValidItems(hashes []string) map[string]bool {
 	// validate file exists
 	for _, hash := range hashes {
 		filePath = ""
-		fmt.Printf("Length %d\n", len(hash))
 		// test if hash is full length
 
 		if len(hash) <= HashMinLength || len(hash) > HashFullLength {
@@ -47,11 +50,7 @@ func getValidItems(hashes []string) map[string]bool {
 			// verify that only one file with prefix exists
 			itemSubFolder, _ := getItemPath(hash)
 			folderPath, filePrefix := buildItemPathShortHash(hash)
-			fmt.Printf("===DEBUG: folderPath %s filePrefix: %s\n", folderPath, filePrefix)
 			ok, filePath, error = common.HasFileWithPrefix(folderPath, itemSubFolder, filePrefix)
-			if ok {
-				fmt.Printf("Found file with prefix: %s\n", hash)
-			}
 			if error != nil {
 				fmt.Printf("WARNING: Skipping invalid hash %s.  Error:%s\n", hash, error.Error())
 				continue
@@ -60,8 +59,6 @@ func getValidItems(hashes []string) map[string]bool {
 
 		if ok {
 			if filePath != "" {
-				// add filePath to map, not prefix
-				fmt.Printf("===DEBUG: Looking for file at path: %s\n", filePath)
 				validItems[filePath] = true
 			} else {
 				// add hash to map
@@ -92,7 +89,23 @@ func deleteItemsFromList(listPath string, hashes map[string]bool) {
 	// delete files
 	for hash, _ := range hashes {
 		common.RemoveFile(buildItemPath(hash))
+
+		// delete dir if empty
+		deleteIfEmpty(filepath.Dir(buildItemPath(hash)))
 	}
+
+}
+
+func deleteIfEmpty(dirPath string) error {
+	err := os.Remove(dirPath)
+	if err != nil {
+		// Ignore the error if the directory is simply not empty or doesn't exist
+		if errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	return nil
 }
 
 func AddItem(title string, date string) {
@@ -215,7 +228,7 @@ func printItemObjects(hashes []string, date bool) {
 			item, _ := getItemObject(hash)
 			if date {
 				//timeLayout := "Mon Jan 2 2006"
-				fmt.Printf("%s%s%s %s%3s %3s %2s %4s%s %s\n",
+				fmt.Printf("%s%s.*%s %s%3s %3s %2s %4s%s %s\n",
 					common.Green,
 					item.hash,
 					common.Reset,
@@ -227,7 +240,7 @@ func printItemObjects(hashes []string, date bool) {
 					common.Reset,
 					item.description)
 			} else {
-				fmt.Printf("%s %s\n", item.hash, item.description)
+				fmt.Printf("%.*s %s\n", ListNumHashCharacters, item.hash, item.description)
 			}
 		}
 	}
@@ -264,7 +277,6 @@ func buildItemPath(checksum string) string {
 	if len(checksum) < HashMinLength {
 		return ""
 	}
-	fmt.Printf("==DEBUG: building item path %s\n", GetItemsPath()+"/"+checksum[0:HashMinLength]+"/"+checksum[HashMinLength:])
 	return GetItemsPath() + "/" + checksum[0:HashMinLength] + "/" + checksum[HashMinLength:]
 }
 

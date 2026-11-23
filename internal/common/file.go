@@ -49,7 +49,6 @@ func RemoveFileWithPrefix(dir string, prefix string) {
 // verifies that only one file with that prefix exists
 func HasFileWithPrefix(dir string, subFolder string, prefix string) (bool, string, error) {
 	var matches []string
-	fmt.Printf("Checking dir %s with prefix %s\n", dir, prefix)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return false, "", err
