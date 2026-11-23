@@ -15,10 +15,11 @@ var lsCmd = &cobra.Command{
 	Long:  `This command lists items in current context along with their hashes and dates.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		date, err := cmd.Flags().GetBool("date")
+		all, err := cmd.Flags().GetBool("all")
 		if err != nil {
 			return
 		}
-		service.ListItems(date)
+		service.ListItems(all, date)
 	},
 }
 
@@ -35,4 +36,5 @@ func init() {
 	// is called directly, e.g.:
 	// lsCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 	lsCmd.PersistentFlags().BoolP("date", "d", false, "Show date")
+	lsCmd.PersistentFlags().BoolP("all", "a", false, "Show all attributes without truncate.")
 }

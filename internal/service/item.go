@@ -201,48 +201,54 @@ func getItemDateFromHash(hash string) time.Time {
 	return item.date
 }
 
-func ListItems(date bool) {
+func ListItems(all bool, date bool) {
 	listName, error := GetContext()
 	if error != nil {
 		fmt.Printf("Error getting context file: %s\n", error.Error())
 		return
 	}
-	printItems(listName, date)
+	printItems(listName, all, date)
 }
 
 func getItemHashes(listName string) ([]string, error) {
 	return common.ReadFile(GetListsPath() + "/" + listName)
 }
 
-func printItems(listName string, date bool) {
+func printItems(listName string, all bool, date bool) {
 	hashes, error := getItemHashes(listName)
 	if error != nil {
 		return
 	}
-	printItemObjects(hashes, date)
+	printItemObjects(hashes, all, date)
 }
 
-func printItemObjects(hashes []string, date bool) {
+func printItemObjects(hashes []string, flagAll bool, flagDate bool) {
 	for _, hash := range slices.Backward(hashes) {
 		if hash != "" {
 			item, _ := getItemObject(hash)
-			if date {
-				//timeLayout := "Mon Jan 2 2006"
-				fmt.Printf("%s%s.*%s %s%3s %3s %2s %4s%s %s\n",
-					common.Green,
-					item.hash,
-					common.Reset,
-					common.Blue,
-					item.date.Format("Mon"),
-					item.date.Format("Nov"),
-					item.date.Format("2"),
-					item.date.Format("2006"),
-					common.Reset,
-					item.description)
-			} else {
-				fmt.Printf("%.*s %s\n", ListNumHashCharacters, item.hash, item.description)
-			}
+			printItemHash(hash, flagAll)
+			printItemDate(item.date, flagAll || flagDate)
+			fmt.Printf(" %s", item.description)
+			fmt.Println()
 		}
+	}
+}
+
+func printItemDate(date time.Time, printFlag bool) {
+	if printFlag {
+		fmt.Printf(" %3s %3s %2s %4s",
+			date.Format("Mon"),
+			date.Format("Nov"),
+			date.Format("2"),
+			date.Format("2006"))
+	}
+}
+
+func printItemHash(hash string, all bool) {
+	if all {
+		fmt.Printf("%s%s %s", common.Green, hash, common.Reset)
+	} else {
+		fmt.Printf("%s%.*s %s", common.Green, ListNumHashCharacters, hash, common.Reset)
 	}
 }
 
