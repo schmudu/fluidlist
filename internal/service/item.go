@@ -25,6 +25,8 @@ const (
 	ItemsDelimiter        = ","
 	HashMinLength         = 4
 	ListNumHashCharacters = 10
+	Json                  = "json"
+	Yaml                  = "yaml"
 )
 
 // verifies from list of hashes that the files exist
@@ -201,34 +203,86 @@ func getItemDateFromHash(hash string) time.Time {
 	return item.date
 }
 
-func ListItems(all bool, date bool) {
+func ListItems(flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
 	listName, error := GetContext()
 	if error != nil {
 		fmt.Printf("Error getting context file: %s\n", error.Error())
 		return
 	}
-	printItems(listName, all, date)
+	printItems(listName, flagAll, flagDate, flagOutput, flagSimple)
 }
 
 func getItemHashes(listName string) ([]string, error) {
 	return common.ReadFile(GetListsPath() + "/" + listName)
 }
 
-func printItems(listName string, all bool, date bool) {
+func printItems(listName string, flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
 	hashes, error := getItemHashes(listName)
 	if error != nil {
 		return
 	}
-	printItemObjects(hashes, all, date)
+	printItemObjects(hashes, flagAll, flagDate, flagOutput, flagSimple)
 }
 
-func printItemObjects(hashes []string, flagAll bool, flagDate bool) {
+func printItemObjects(hashes []string, flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
+	if flagOutput == Json {
+		fmt.Printf("%s\n", hashes)
+	} else if flagOutput == Yaml {
+		printFormatYaml(hashes, flagAll, flagDate, flagSimple)
+	} else {
+		printFormatTerminal(hashes, flagAll, flagDate, flagSimple)
+	}
+}
+
+func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
+	fmt.Printf("items:\n")
 	for _, hash := range slices.Backward(hashes) {
 		if hash != "" {
 			item, _ := getItemObject(hash)
-			printItemHash(hash, flagAll)
-			printItemDate(item.date, flagAll || flagDate)
-			fmt.Printf(" %s", item.description)
+
+			if flagSimple {
+				fmt.Printf("- %s", item.description)
+				fmt.Println()
+			} else {
+				// print title
+				fmt.Printf("- title: ")
+				fmt.Printf(" %s", item.description)
+				fmt.Println()
+
+				// print SHA
+				fmt.Printf("  sha: ")
+				printItemHash(hash, flagAll, flagSimple)
+				fmt.Println()
+
+				// print date
+				if flagAll || flagDate {
+					fmt.Printf("  date: ")
+					printItemDate(item.date, flagAll || flagDate && !flagSimple)
+					fmt.Println()
+				}
+			}
+		}
+	}
+}
+
+func buildInitialSpace(flagSimple bool) string {
+	if flagSimple {
+		return ""
+	} else {
+		return " "
+	}
+
+}
+
+func printFormatTerminal(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
+	var initialSpace = buildInitialSpace(flagSimple)
+
+	for _, hash := range slices.Backward(hashes) {
+		if hash != "" {
+			item, _ := getItemObject(hash)
+			printItemHash(hash, flagAll, flagSimple)
+			printItemDate(item.date, (flagAll || flagDate) && !flagSimple)
+			fmt.Printf("%s%s", initialSpace, item.description)
 			fmt.Println()
 		}
 	}
@@ -236,7 +290,7 @@ func printItemObjects(hashes []string, flagAll bool, flagDate bool) {
 
 func printItemDate(date time.Time, printFlag bool) {
 	if printFlag {
-		fmt.Printf(" %3s %3s %2s %4s",
+		fmt.Printf("%3s %3s %2s %4s",
 			date.Format("Mon"),
 			date.Format("Nov"),
 			date.Format("2"),
@@ -244,8 +298,10 @@ func printItemDate(date time.Time, printFlag bool) {
 	}
 }
 
-func printItemHash(hash string, all bool) {
-	if all {
+func printItemHash(hash string, flagAll bool, flagSimple bool) {
+	if flagSimple {
+		return
+	} else if flagAll {
 		fmt.Printf("%s%s %s", common.Green, hash, common.Reset)
 	} else {
 		fmt.Printf("%s%.*s %s", common.Green, ListNumHashCharacters, hash, common.Reset)

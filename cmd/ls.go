@@ -4,6 +4,8 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
+	"fmt"
+
 	"github.com/schmudu/fluidlist/internal/service"
 	"github.com/spf13/cobra"
 )
@@ -16,10 +18,19 @@ var lsCmd = &cobra.Command{
 	Run: func(cmd *cobra.Command, args []string) {
 		date, err := cmd.Flags().GetBool("date")
 		all, err := cmd.Flags().GetBool("all")
+		output, err := cmd.Flags().GetString("output")
+		simple, err := cmd.Flags().GetBool("simple")
 		if err != nil {
 			return
 		}
-		service.ListItems(all, date)
+		if simple && all {
+			fmt.Println("You cannot use --simple flag in conjunction with --all.")
+			return
+		} else if simple && date {
+			fmt.Println("You cannot use --date flag in conjunction with --all.")
+			return
+		}
+		service.ListItems(all, date, output, simple)
 	},
 }
 
@@ -37,4 +48,6 @@ func init() {
 	// lsCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 	lsCmd.PersistentFlags().BoolP("date", "d", false, "Show date")
 	lsCmd.PersistentFlags().BoolP("all", "a", false, "Show all attributes without truncate.")
+	lsCmd.PersistentFlags().StringP("output", "o", "", "Output in different formats. Available options: 'json' or 'yaml'.")
+	lsCmd.PersistentFlags().BoolP("simple", "s", false, "Only output item title.")
 }
