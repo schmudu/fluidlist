@@ -226,12 +226,40 @@ func printItems(listName string, flagAll bool, flagDate bool, flagOutput string,
 
 func printItemObjects(hashes []string, flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
 	if flagOutput == Json {
-		fmt.Printf("%s\n", hashes)
+		printFormatJson(hashes, flagAll, flagDate, flagSimple)
 	} else if flagOutput == Yaml {
 		printFormatYaml(hashes, flagAll, flagDate, flagSimple)
 	} else {
 		printFormatTerminal(hashes, flagAll, flagDate, flagSimple)
 	}
+}
+
+func printFormatJson(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
+	fmt.Printf("{\"items\": [\n")
+	for i, hash := range slices.Backward(hashes) {
+		if hash != "" {
+			item, _ := getItemObject(hash)
+
+			fmt.Printf("    {")
+			if flagSimple {
+				fmt.Printf("\"description\":\"%s\"", item.description)
+			} else {
+				fmt.Printf("\"description\":\"%s\"", item.description)
+				fmt.Printf(",\"sha\":\"%s\"", item.hash)
+
+				// print date
+				if flagAll || flagDate {
+					fmt.Printf(",\"date\":\"%s\"", item.date)
+				}
+			}
+			fmt.Printf("}")
+			if i > 0 {
+				fmt.Printf(",")
+			}
+			fmt.Println()
+		}
+	}
+	fmt.Printf("]}\n")
 }
 
 func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
