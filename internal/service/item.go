@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	strconv2 "strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -13,12 +14,20 @@ import (
 	"github.com/schmudu/fluidlist/internal/common"
 )
 
+type Status int
+
 type Item struct {
 	hash        string
-	completed   bool
+	status      Status
 	date        time.Time
 	description string
 }
+
+const (
+	StatusTodo Status = iota
+	StatusInProgress
+	StatusDone
+)
 
 const (
 	HashFullLength        = 64
@@ -28,6 +37,32 @@ const (
 	Json                  = "json"
 	Yaml                  = "yaml"
 )
+
+func (s Status) Status() string {
+	switch s {
+	case StatusTodo:
+		return "0"
+	case StatusInProgress:
+		return "1"
+	case StatusDone:
+		return "2"
+	default:
+		return "3"
+	}
+}
+
+func (s Status) ToString() string {
+	switch s {
+	case StatusTodo:
+		return "todo"
+	case StatusInProgress:
+		return "in progress"
+	case StatusDone:
+		return "done"
+	default:
+		return "unknown"
+	}
+}
 
 // verifies from list of hashes that the files exist
 func getValidItems(hashes []string) map[string]bool {
@@ -122,13 +157,13 @@ func AddItem(title string, date string) {
 	}
 
 	// completion
-	completed := getDefaultCompletion()
+	status := getDefaultStatus()
 
 	folderPath := GetItemsPath() + "/" + folder
 	common.CreateFolder(folderPath)
 
 	// write file
-	common.WriteFileBytes(folderPath+"/"+file, append([]byte(itemDate.Format(time.DateOnly)+ItemsDelimiter+completed+ItemsDelimiter), []byte(title)...))
+	common.WriteFileBytes(folderPath+"/"+file, append([]byte(itemDate.Format(time.DateOnly)+ItemsDelimiter+status.Status()+ItemsDelimiter), []byte(title)...))
 
 	// get path to list
 	listPath := GetListsPath() + "/" + "default"
@@ -187,15 +222,15 @@ func finditemIndex(itemDate time.Time, checksumList []string, startIndex int, en
 	if nextPotentialIndexMatch == startIndex {
 		if itemDate.After(nextPotentialDate) {
 			return startIndex + 1, nil
-		} else {
-			return startIndex, nil
 		}
+
+		return startIndex, nil
 	} else if itemDate.After(nextPotentialDate) {
 		// if potential index matches start index, then return
 		return finditemIndex(itemDate, checksumList, nextPotentialIndexMatch, endIndex)
-	} else {
-		return finditemIndex(itemDate, checksumList, startIndex, nextPotentialIndexMatch)
 	}
+
+	return finditemIndex(itemDate, checksumList, startIndex, nextPotentialIndexMatch)
 }
 
 func getItemDateFromHash(hash string) time.Time {
@@ -296,10 +331,8 @@ func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagSimple bo
 func buildInitialSpace(flagSimple bool) string {
 	if flagSimple {
 		return ""
-	} else {
-		return " "
 	}
-
+	return " "
 }
 
 func printFormatTerminal(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
@@ -310,9 +343,16 @@ func printFormatTerminal(hashes []string, flagAll bool, flagDate bool, flagSimpl
 			item, _ := getItemObject(hash)
 			printItemHash(hash, flagAll, flagSimple)
 			printItemDate(item.date, (flagAll || flagDate) && !flagSimple)
+			printItemCompletionStatus(item.status.ToString(), flagAll && !flagSimple)
 			fmt.Printf("%s%s", initialSpace, item.description)
 			fmt.Println()
 		}
+	}
+}
+
+func printItemCompletionStatus(status string, printFlag bool) {
+	if printFlag {
+		fmt.Printf(" [%-11s]", status)
 	}
 }
 
@@ -350,12 +390,12 @@ func getItemObject(hash string) (Item, error) {
 func buildItem(hash string, content string) Item {
 	data := strings.Split(content, ",")
 	date, _ := time.Parse(time.DateOnly, data[0])
-	completed := bool(data[1] == "true")
-	return Item{hash: hash, completed: completed, date: date, description: data[2]}
+	status, _ := strconv2.Atoi(data[1])
+	return Item{hash: hash, status: Status(status), date: date, description: data[2]}
 }
 
-func getDefaultCompletion() string {
-	return "false"
+func getDefaultStatus() Status {
+	return StatusDone
 }
 
 func buildItemPathShortHash(checksum string) (string, string) {
