@@ -15,10 +15,10 @@ import (
 )
 
 type Item struct {
-	hash        string
-	status      Status
-	date        time.Time
-	description string
+	hash    string
+	status  Status
+	date    time.Time
+	summary string
 }
 
 const (
@@ -31,6 +31,7 @@ const (
 )
 
 func EditItem(hash string) {
+	fmt.Println("==DEBUG: hash:", hash)
 	if len(hash) < HashMinLength {
 		fmt.Println("Unable to find item using hash. Verify hash and try again.  Example usage: `fl edit ABC -d 2026-01-007`.")
 		return
@@ -250,9 +251,9 @@ func printFormatJson(hashes []string, flagAll bool, flagDate bool, flagSimple bo
 
 			fmt.Printf("    {")
 			if flagSimple {
-				fmt.Printf("\"description\":\"%s\"", item.description)
+				fmt.Printf("\"summary\":\"%s\"", item.summary)
 			} else {
-				fmt.Printf("\"description\":\"%s\"", item.description)
+				fmt.Printf("\"summary\":\"%s\"", item.summary)
 				fmt.Printf(",\"sha\":\"%s\"", item.hash)
 
 				// print date
@@ -277,12 +278,12 @@ func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagSimple bo
 			item, _ := getItemObject(hash)
 
 			if flagSimple {
-				fmt.Printf("- %s", item.description)
+				fmt.Printf("- %s", item.summary)
 				fmt.Println()
 			} else {
 				// print title
 				fmt.Printf("- title: ")
-				fmt.Printf(" %s", item.description)
+				fmt.Printf(" %s", item.summary)
 				fmt.Println()
 
 				// print SHA
@@ -317,7 +318,7 @@ func printFormatTerminal(hashes []string, flagAll bool, flagDate bool, flagSimpl
 			printItemHash(hash, flagAll, flagSimple)
 			printItemDate(item.date, (flagAll || flagDate) && !flagSimple)
 			printItemCompletionStatus(item.status.ToString(), flagAll && !flagSimple)
-			fmt.Printf("%s%s", initialSpace, item.description)
+			fmt.Printf("%s%s", initialSpace, item.summary)
 			fmt.Println()
 		}
 	}
@@ -364,7 +365,7 @@ func buildItem(hash string, content string) Item {
 	data := strings.Split(content, ",")
 	date, _ := time.Parse(time.DateOnly, data[0])
 	status, _ := strconv2.Atoi(data[1])
-	return Item{hash: hash, status: Status(status), date: date, description: data[2]}
+	return Item{hash: hash, status: Status(status), date: date, summary: data[2]}
 }
 
 func getDefaultStatus() Status {

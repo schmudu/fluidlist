@@ -6,6 +6,7 @@ package cmd
 import (
 	"fmt"
 
+	"github.com/schmudu/fluidlist/internal/service"
 	"github.com/spf13/cobra"
 )
 
@@ -17,6 +18,7 @@ var editCmd = &cobra.Command{
 Example usage: fl edit abc123 -d 2025-11-01`,
 	Run: func(cmd *cobra.Command, args []string) {
 		fmt.Println("edit called")
+		service.EditItem(args[0])
 	},
 }
 
@@ -31,5 +33,7 @@ func init() {
 
 	// Cobra supports local flags which will only run when this command
 	// is called directly, e.g.:
-	// editCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
+	editCmd.Flags().StringP("date", "d", "", "New date")
+	editCmd.Flags().StringP("completion-status", "c", "", "New completion status")
+	editCmd.Flags().StringP("summary", "s", "", "New summary")
 }

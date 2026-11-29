@@ -34,6 +34,6 @@ func init() {
 	// Cobra supports local flags which will only run when this command
 	// is called directly, e.g.:
 	//addCmd.Flags().BoolP("title", "t", false, "Item title")
-	addCmd.Flags().StringP("title", "t", "", "Title of item")
+	addCmd.Flags().StringP("summary", "s", "", "Summary of item")
 	addCmd.Flags().StringP("date", "d", "", "Date of item")
 }
