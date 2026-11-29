@@ -14,20 +14,12 @@ import (
 	"github.com/schmudu/fluidlist/internal/common"
 )
 
-type Status int
-
 type Item struct {
 	hash        string
 	status      Status
 	date        time.Time
 	description string
 }
-
-const (
-	StatusTodo Status = iota
-	StatusInProgress
-	StatusDone
-)
 
 const (
 	HashFullLength        = 64
@@ -38,29 +30,10 @@ const (
 	Yaml                  = "yaml"
 )
 
-func (s Status) Status() string {
-	switch s {
-	case StatusTodo:
-		return "0"
-	case StatusInProgress:
-		return "1"
-	case StatusDone:
-		return "2"
-	default:
-		return "3"
-	}
-}
-
-func (s Status) ToString() string {
-	switch s {
-	case StatusTodo:
-		return "todo"
-	case StatusInProgress:
-		return "in progress"
-	case StatusDone:
-		return "done"
-	default:
-		return "unknown"
+func EditItem(hash string) {
+	if len(hash) < HashMinLength {
+		fmt.Println("Unable to find item using hash. Verify hash and try again.  Example usage: `fl edit ABC -d 2026-01-007`.")
+		return
 	}
 }
 

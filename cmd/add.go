@@ -12,7 +12,8 @@ import (
 var addCmd = &cobra.Command{
 	Use:   "add",
 	Short: "Add item",
-	Long:  `Add item to current list.`,
+	Long: `Add item to current list.
+Example usage: fl add -s "Hello World"`,
 	Run: func(cmd *cobra.Command, args []string) {
 		service.ValidateWorkspace()
 		title, _ := cmd.Flags().GetString("title")

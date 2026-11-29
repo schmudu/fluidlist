@@ -14,7 +14,8 @@ import (
 var rmCmd = &cobra.Command{
 	Use:   "rm",
 	Short: "Remove item",
-	Long:  `Remove item from current list.`,
+	Long: `Remove item from current list.
+Example usage: fl rm abc123`,
 	Run: func(cmd *cobra.Command, args []string) {
 		listPath, error := service.GetCurrentListPath()
 		if error != nil {

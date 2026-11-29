@@ -14,7 +14,8 @@ import (
 var lsCmd = &cobra.Command{
 	Use:   "ls",
 	Short: "List items in current context",
-	Long:  `This command lists items in current context along with their hashes and dates.`,
+	Long: `This command lists items in current context along with their hashes and dates.
+Example usage: fl ls --all --output yaml`,
 	Run: func(cmd *cobra.Command, args []string) {
 		date, err := cmd.Flags().GetBool("date")
 		all, err := cmd.Flags().GetBool("all")
