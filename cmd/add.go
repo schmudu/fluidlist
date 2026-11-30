@@ -16,9 +16,9 @@ var addCmd = &cobra.Command{
 Example usage: fl add -s "Hello World"`,
 	Run: func(cmd *cobra.Command, args []string) {
 		service.ValidateWorkspace()
-		title, _ := cmd.Flags().GetString("title")
+		summary, _ := cmd.Flags().GetString("summary")
 		date, _ := cmd.Flags().GetString("date")
-		service.AddItem(title, date)
+		service.AddItem(summary, date)
 	},
 }
 

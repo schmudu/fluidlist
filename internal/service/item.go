@@ -31,74 +31,86 @@ const (
 )
 
 func EditItem(hash string) {
-	fmt.Println("==DEBUG: hash:", hash)
 	if len(hash) < HashMinLength {
-		fmt.Println("Unable to find item using hash. Verify hash and try again.  Example usage: `fl edit ABC -d 2026-01-007`.")
+		fmt.Println("Unable to find item using hash. Verify hash and try again.  Example usage: `fl edit <hash> -d 2026-01-007`.")
 		return
+	}
+
+	fullHash, err := getFullHashFromPartial(hash)
+
+	if err != nil {
+		fmt.Printf("ERROR: Unable to find file with hash %s.  Error:%s\n", hash, err.Error())
+		return
+	}
+	fmt.Printf("fullHash: %s\n", fullHash)
+}
+
+func getFullHashFromPartial(shortHash string) (string, error) {
+	itemSubFolder, _ := getItemPath(shortHash)
+	folderPath, filePrefix := buildItemPathShortHash(shortHash)
+	_, fullHash, err := common.HasFileWithPrefix(folderPath, itemSubFolder, filePrefix)
+	return fullHash, err
+}
+
+// retrieves hash from parameter. The parameter might be a full hash or might be a short one
+func getFullHash(hash string) (string, error) {
+	var ok bool
+	var err error
+	var fullHash string
+	if len(hash) <= HashMinLength || len(hash) > HashFullLength {
+		return "", fmt.Errorf("Invalid hash %s.  Hash must be at least greater than %d and less than %d\n", hash, HashMinLength, HashFullLength)
+	} else if len(hash) == HashFullLength {
+		// verify file exists
+		path := buildItemPath(hash)
+		ok = common.FileExists(path)
+		if !ok {
+			return "", fmt.Errorf("Invalid hash %s.  No matching file could be found.\n", hash)
+		}
+		return hash, nil
+	} else {
+		fullHash, err = getFullHashFromPartial(hash)
+		if err != nil {
+			return "", fmt.Errorf("Invalid hash %s.  No matching file could be found.\n", hash)
+		}
+		return fullHash, nil
 	}
 }
 
 // verifies from list of hashes that the files exist
 func getValidItems(hashes []string) map[string]bool {
 	validItems := make(map[string]bool)
-	var ok bool
-	var error error
-	var filePath string
+	var err error
+	var fullHash string
 
 	// validate file exists
 	for _, hash := range hashes {
-		filePath = ""
-		// test if hash is full length
+		fullHash, err = getFullHash(hash)
 
-		if len(hash) <= HashMinLength || len(hash) > HashFullLength {
-			fmt.Printf("WARNING: Skipping invalid hash %s.  Hash must be at least greater than %d and less than %d\n", hash, HashMinLength, HashFullLength)
+		if err != nil {
+			fmt.Printf("Item with checksum %s does not exist.  Skipping item.\n", hash)
 			continue
-		} else if len(hash) == HashFullLength {
-			// verify file exists
-			path := buildItemPath(hash)
-			ok = common.FileExists(path)
-		} else {
-			// verify that only one file with prefix exists
-			itemSubFolder, _ := getItemPath(hash)
-			folderPath, filePrefix := buildItemPathShortHash(hash)
-			ok, filePath, error = common.HasFileWithPrefix(folderPath, itemSubFolder, filePrefix)
-			if error != nil {
-				fmt.Printf("WARNING: Skipping invalid hash %s.  Error:%s\n", hash, error.Error())
-				continue
-			}
 		}
 
-		if ok {
-			if filePath != "" {
-				validItems[filePath] = true
-			} else {
-				// add hash to map
-				validItems[hash] = true
-			}
-		} else {
-			fmt.Printf("Item with checksum %s does not exist.  Skipping item deletion.\n", hash)
-		}
+		validItems[fullHash] = true
 	}
+
 	return validItems
 }
 
 func RemoveItems(listPath string, hashes []string) {
 	validItems := getValidItems(hashes)
-
-	// remove items from list
 	deleteItemsFromList(listPath, validItems)
-
 }
 
 func deleteItemsFromList(listPath string, hashes map[string]bool) {
-	error := common.DeleteHashesInFile(listPath, hashes)
-	if error != nil {
-		fmt.Printf("Error deleting hashes: %s\n", error.Error())
+	err := common.DeleteHashesInFile(listPath, hashes)
+	if err != nil {
+		fmt.Printf("Error deleting hashes: %s\n", err.Error())
 		return
 	}
 
 	// delete files
-	for hash, _ := range hashes {
+	for hash := range hashes {
 		common.RemoveFile(buildItemPath(hash))
 
 		// delete dir if empty
@@ -119,7 +131,7 @@ func deleteIfEmpty(dirPath string) error {
 	return nil
 }
 
-func AddItem(title string, date string) {
+func AddItem(summary string, date string) {
 	checksum := common.GetChecksum([]byte(common.CurrentTimeEpoch()))
 	folder, file := getItemPath(checksum)
 
@@ -137,7 +149,7 @@ func AddItem(title string, date string) {
 	common.CreateFolder(folderPath)
 
 	// write file
-	common.WriteFileBytes(folderPath+"/"+file, append([]byte(itemDate.Format(time.DateOnly)+ItemsDelimiter+status.Status()+ItemsDelimiter), []byte(title)...))
+	common.WriteFileBytes(folderPath+"/"+file, append([]byte(itemDate.Format(time.DateOnly)+ItemsDelimiter+status.Status()+ItemsDelimiter), []byte(summary)...))
 
 	// get path to list
 	listPath := GetListsPath() + "/" + "default"
@@ -281,8 +293,8 @@ func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagSimple bo
 				fmt.Printf("- %s", item.summary)
 				fmt.Println()
 			} else {
-				// print title
-				fmt.Printf("- title: ")
+				// print summary
+				fmt.Printf("- summary: ")
 				fmt.Printf(" %s", item.summary)
 				fmt.Println()
 
