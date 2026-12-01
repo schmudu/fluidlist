@@ -30,7 +30,12 @@ const (
 	Yaml                  = "yaml"
 )
 
-func EditItem(hash string) {
+func EditItem(hash string, newDate string, newStatus string, newSummary string) {
+	var errDate, errStatus, errSummary error
+	var parsedDate time.Time
+	var parsedStatus Status
+	var parsedSummary string
+
 	if len(hash) < HashMinLength {
 		fmt.Println("Unable to find item using hash. Verify hash and try again.  Example usage: `fl edit <hash> -d 2026-01-007`.")
 		return
@@ -39,16 +44,46 @@ func EditItem(hash string) {
 	fullHash, err := getFullHashFromPartial(hash)
 
 	if err != nil {
-		fmt.Printf("ERROR: Unable to find file with hash %s.  Error:%s\n", hash, err.Error())
+		fmt.Printf("ERROR: Unable to find file with hash %s. %s\n", hash, err.Error())
 		return
 	}
-	fmt.Printf("fullHash: %s\n", fullHash)
+
+	if newDate != "" {
+		parsedDate, errDate = common.ParseTime(newDate)
+	}
+
+	if newStatus != "" {
+		parsedStatus, errStatus = ParseStatus(newStatus)
+	}
+
+	if newSummary != "" {
+		parsedSummary, errSummary = ParseSummary(newSummary)
+	}
+
+	if errDate != nil || errStatus != nil || errSummary != nil {
+		fmt.Printf("ERROR: Unable to edit item.  Due to the following error(s):\n")
+		if errDate != nil {
+			fmt.Printf("%s\n", errDate)
+		}
+		if errStatus != nil {
+			fmt.Printf("%s\n", errStatus)
+		}
+		if errSummary != nil {
+			fmt.Printf("%s\n", errSummary)
+		}
+		return
+	}
+	editItem(fullHash, parsedDate, parsedStatus, parsedSummary)
+}
+
+func editItem(hash string, newDate time.Time, newStatus Status, newSummary string) {
+	fmt.Printf("fullHash: %s\n", hash)
 }
 
 func getFullHashFromPartial(shortHash string) (string, error) {
 	itemSubFolder, _ := getItemPath(shortHash)
 	folderPath, filePrefix := buildItemPathShortHash(shortHash)
-	_, fullHash, err := common.HasFileWithPrefix(folderPath, itemSubFolder, filePrefix)
+	fullHash, err := common.HasFileWithPrefix(folderPath, itemSubFolder, filePrefix)
 	return fullHash, err
 }
 
@@ -136,9 +171,9 @@ func AddItem(summary string, date string) {
 	folder, file := getItemPath(checksum)
 
 	// parse time
-	itemDate, insertionRequired, error := common.ParseTime(date)
-	if error != nil {
-		fmt.Printf("ERROR: Unable to insert item due to error: %s\n", error)
+	itemDate, err := common.ParseTime(date)
+	if err != nil {
+		fmt.Printf("ERROR: Unable to insert item due to error: %s\n", err)
 		return
 	}
 
@@ -153,7 +188,7 @@ func AddItem(summary string, date string) {
 
 	// get path to list
 	listPath := GetListsPath() + "/" + "default"
-	if insertionRequired {
+	if common.TimeIsInThePast(itemDate) {
 		insertIntoFile(listPath, checksum, itemDate)
 	} else {
 		common.AppendToFile(listPath, checksum)

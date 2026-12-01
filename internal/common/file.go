@@ -47,11 +47,11 @@ func RemoveFileWithPrefix(dir string, prefix string) {
 }
 
 // verifies that only one file with that prefix exists
-func HasFileWithPrefix(dir string, subFolder string, prefix string) (bool, string, error) {
+func HasFileWithPrefix(dir string, subFolder string, prefix string) (string, error) {
 	var matches []string
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return false, "", err
+		return "", err
 	}
 
 	for _, entry := range entries {
@@ -64,11 +64,11 @@ func HasFileWithPrefix(dir string, subFolder string, prefix string) (bool, strin
 	// only return true if there is one match
 	// return false if there is one or more
 	if len(matches) == 1 {
-		return true, matches[0], nil
+		return matches[0], nil
 	} else if len(matches) > 1 {
-		return false, "", errors.New(fmt.Sprintf("Multiple matches found for prefix %s", prefix))
+		return "", errors.New(fmt.Sprintf("Multiple matches found for prefix %s", prefix))
 	} else {
-		return false, "", errors.New(fmt.Sprintf("No match found for prefix %s", prefix))
+		return "", errors.New(fmt.Sprintf("No match found for prefix %s", prefix))
 	}
 }
 

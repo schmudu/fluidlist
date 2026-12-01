@@ -1,5 +1,10 @@
 package service
 
+import (
+	"fmt"
+	"strings"
+)
+
 type Status int
 
 const (
@@ -32,4 +37,20 @@ func (s Status) ToString() string {
 	default:
 		return "unknown"
 	}
+}
+
+func ParseStatus(status string) (Status, error) {
+	switch strings.ToLower(status) {
+	case "todo":
+		return StatusTodo, nil
+	case "in progress":
+		return StatusInProgress, nil
+	case "in-progress":
+		return StatusInProgress, nil
+	case "progress":
+		return StatusInProgress, nil
+	case "done":
+		return StatusDone, nil
+	}
+	return StatusTodo, fmt.Errorf("invalid status - %s", status)
 }

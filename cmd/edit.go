@@ -21,7 +21,10 @@ Example usage: fl edit abc123 -d 2025-11-01`,
 			fmt.Println("ERROR: Must provide hash with edit command.  Example usage: `fl edit <hash> -d 2026-01-007`.")
 			return
 		}
-		service.EditItem(args[0])
+		date, _ := cmd.Flags().GetString("date")
+		status, _ := cmd.Flags().GetString("completion-status")
+		summary, _ := cmd.Flags().GetString("summary")
+		service.EditItem(args[0], date, status, summary)
 	},
 }
 
