@@ -32,11 +32,6 @@ const (
 
 // EditItem validates the target hash and new field values, then updates the matching item.
 func EditItem(hash string, newDate string, newStatus string, newSummary string) {
-	var errDate, errStatus, errSummary error
-	var parsedDate time.Time
-	var parsedStatus Status
-	var parsedSummary string
-
 	if len(hash) < HashMinLength {
 		fmt.Println("Unable to find item using hash. Verify hash and try again.  Example usage: `fl edit <hash> -d 2026-01-007`.")
 		return
@@ -49,37 +44,106 @@ func EditItem(hash string, newDate string, newStatus string, newSummary string) 
 		return
 	}
 
+	errList, parsedDate, parsedStatus, parsedSummary := validateItemAttributes(newDate, newStatus, newSummary)
+
+	if len(errList) != 0 {
+		fmt.Printf("ERROR: Unable to edit item hash %s. Due to the following errors:\n", hash)
+		for _, err := range errList {
+			fmt.Printf("- %s\n", err)
+		}
+		fmt.Println()
+		return
+	}
+	err = editItem(fullHash, parsedDate, parsedStatus, parsedSummary)
+	if err != nil {
+		fmt.Printf("ERROR: Unable to edit item %s. %s\n", hash, err.Error())
+	}
+
+	if newDate != "" {
+		hashesToDelete := map[string]bool{
+			hash: true,
+		}
+
+		// step 1 - remove hash from current list
+		listPath, err := GetCurrentListPath()
+		if err != nil {
+			fmt.Printf("ERROR: Unable to find file %s. %s\n", listPath, err.Error())
+			return
+		}
+		common.DeleteHashesInFile(listPath, hashesToDelete)
+
+		// step 2 - insert hash into file
+		err = insertIntoFile(listPath, hash, parsedDate)
+		//func insertIntoFile(path string, checksum string, itemDate time.Time) error {
+	}
+}
+
+func validateItemAttributes(newDate string, newStatus string, newSummary string) ([]error, time.Time, Status, string) {
+	var errList []error
+	var parsedDate time.Time
+	var parsedStatus Status = -1
+	var parsedSummary string
+	var errDate, errStatus, errSummary error
+
 	if newDate != "" {
 		parsedDate, errDate = common.ParseTime(newDate)
 	}
-
 	if newStatus != "" {
 		parsedStatus, errStatus = ParseStatus(newStatus)
 	}
-
 	if newSummary != "" {
 		parsedSummary, errSummary = ParseSummary(newSummary)
 	}
 
 	if errDate != nil || errStatus != nil || errSummary != nil {
-		fmt.Printf("ERROR: Unable to edit item.  Due to the following error(s):\n")
 		if errDate != nil {
-			fmt.Printf("%s\n", errDate)
+			errList = append(errList, errDate)
 		}
 		if errStatus != nil {
-			fmt.Printf("%s\n", errStatus)
+			errList = append(errList, errStatus)
 		}
 		if errSummary != nil {
-			fmt.Printf("%s\n", errSummary)
+			errList = append(errList, errSummary)
 		}
-		return
 	}
-	editItem(fullHash, parsedDate, parsedStatus, parsedSummary)
+
+	return errList, parsedDate, parsedStatus, parsedSummary
 }
 
 // editItem applies parsed updates to the item identified by hash.
-func editItem(hash string, newDate time.Time, newStatus Status, newSummary string) {
-	fmt.Printf("fullHash: %s\n", hash)
+func editItem(hash string, newDate time.Time, newStatus Status, newSummary string) error {
+	var newContent string
+	currentItem, err := getItemObject(hash)
+	folder, file := getItemPath(hash)
+	folderPath := GetItemsPath() + "/" + folder
+	if err != nil {
+		return err
+	}
+
+	// update date if necessary
+	if !newDate.IsZero() {
+		newContent += newDate.Format(time.DateOnly)
+	} else {
+		newContent += currentItem.date.Format(time.DateOnly)
+	}
+	newContent += ItemsDelimiter
+
+	// update status if necessary
+	if newStatus.IsValid() {
+		newContent += newStatus.Status()
+	} else {
+		newContent += currentItem.status.Status()
+	}
+	newContent += ItemsDelimiter
+
+	// update summary if necessary
+	if newSummary != "" {
+		newContent += newSummary
+	} else {
+		newContent += currentItem.summary
+	}
+	common.WriteFileBytes(folderPath+"/"+file, []byte(newContent))
+	return nil
 }
 
 // getFullHashFromPartial resolves a partial item hash prefix to its full checksum.
@@ -204,13 +268,13 @@ func AddItem(summary string, date string) {
 
 // insertIntoFile inserts checksum into the list file at path in chronological order by itemDate.
 func insertIntoFile(path string, checksum string, itemDate time.Time) error {
-	fmt.Printf("Need to insert %s into file\n", itemDate)
-	checksumList, error := common.ReadFile(path)
-	if error != nil {
-		return error
+	var insertIndex int
+	checksumList, err := common.ReadFile(path)
+	if err != nil {
+		return err
 	}
 
-	insertIndex, error := finditemIndex(itemDate, checksumList, 0, len(checksumList)-1)
+	insertIndex, err = findItemIndex(itemDate, checksumList, 0, len(checksumList)-1)
 	insertLine(path, insertIndex, checksum)
 
 	return nil
@@ -236,8 +300,8 @@ func insertLine(filePath string, lineIndex int, newLine string) error {
 	return os.WriteFile(filePath, []byte(output), 0644)
 }
 
-// finditemIndex uses binary search to find the chronological insertion index for itemDate in checksumList.
-func finditemIndex(itemDate time.Time, checksumList []string, startIndex int, endIndex int) (int, error) {
+// findItemIndex uses binary search to find the chronological insertion index for itemDate in checksumList.
+func findItemIndex(itemDate time.Time, checksumList []string, startIndex int, endIndex int) (int, error) {
 	// uses binary insertion algorithm to find index to insert item
 	// the insertion index is based on the item creation date
 	// if checksumList is empty, then return first spot
@@ -257,10 +321,10 @@ func finditemIndex(itemDate time.Time, checksumList []string, startIndex int, en
 		return startIndex, nil
 	} else if itemDate.After(nextPotentialDate) {
 		// if potential index matches start index, then return
-		return finditemIndex(itemDate, checksumList, nextPotentialIndexMatch, endIndex)
+		return findItemIndex(itemDate, checksumList, nextPotentialIndexMatch, endIndex)
 	}
 
-	return finditemIndex(itemDate, checksumList, startIndex, nextPotentialIndexMatch)
+	return findItemIndex(itemDate, checksumList, startIndex, nextPotentialIndexMatch)
 }
 
 // getItemDateFromHash loads the item identified by hash and returns its date.
@@ -271,9 +335,9 @@ func getItemDateFromHash(hash string) time.Time {
 
 // ListItems prints the items in the current context list using the specified formatting flags.
 func ListItems(flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
-	listName, error := GetContext()
-	if error != nil {
-		fmt.Printf("Error getting context file: %s\n", error.Error())
+	listName, err := GetContext()
+	if err != nil {
+		fmt.Printf("Error getting context file: %s\n", err.Error())
 		return
 	}
 	printItems(listName, flagAll, flagDate, flagOutput, flagSimple)
@@ -286,8 +350,8 @@ func getItemHashes(listName string) ([]string, error) {
 
 // printItems loads item hashes for listName and prints them using the requested formatting options.
 func printItems(listName string, flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
-	hashes, error := getItemHashes(listName)
-	if error != nil {
+	hashes, err := getItemHashes(listName)
+	if err != nil {
 		return
 	}
 	printItemObjects(hashes, flagAll, flagDate, flagOutput, flagSimple)
@@ -422,9 +486,9 @@ func printItemHash(hash string, flagAll bool, flagSimple bool) {
 func getItemObject(hash string) (Item, error) {
 	itemPathFolder, itemPathFile := getItemPath(hash)
 	path := GetItemsPath() + "/" + itemPathFolder + "/" + itemPathFile
-	content, error := common.ReadFile(path)
-	if error != nil {
-		return Item{}, error
+	content, err := common.ReadFile(path)
+	if err != nil {
+		return Item{}, err
 	}
 	item := buildItem(hash, content[0])
 	return item, nil

@@ -13,6 +13,20 @@ const (
 	StatusDone
 )
 
+// IsValid returns the bool to represent whether status is a valid entry
+func (s Status) IsValid() bool {
+	switch s {
+	case StatusTodo:
+		return true
+	case StatusInProgress:
+		return true
+	case StatusDone:
+		return true
+	default:
+		return false
+	}
+}
+
 // Status returns the numeric string code representing s.
 func (s Status) Status() string {
 	switch s {

@@ -25,10 +25,6 @@ func TimeIsInThePast(date time.Time) bool {
 
 // ParseTime parses date in YYYY-MM-DD, YYYYMMDD, or YYYY/MM/DD format, defaulting to the current time if empty.
 func ParseTime(date string) (time.Time, error) {
-	// return parameters
-	// string - date in string format
-	// error - error with the input
-
 	var itemDate time.Time
 	var nowDate = time.Now()
 	var err error
