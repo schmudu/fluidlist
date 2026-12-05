@@ -9,10 +9,12 @@ import (
 	"strings"
 )
 
+// GetChecksumFilepath is a placeholder for resolving a file path from a checksum.
 func GetChecksumFilepath(checksum string) {
 
 }
 
+// WriteFileBytes writes content to the file at path and terminates on error.
 func WriteFileBytes(path string, content []byte) error {
 	err := os.WriteFile(path, content, 0644)
 	if err != nil {
@@ -21,6 +23,7 @@ func WriteFileBytes(path string, content []byte) error {
 	return err
 }
 
+// FileExists reports whether path exists and is a regular file rather than a directory.
 func FileExists(path string) bool {
 	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -29,6 +32,7 @@ func FileExists(path string) bool {
 	return !info.IsDir()
 }
 
+// RemoveFileWithPrefix deletes all regular files in dir whose names start with prefix.
 func RemoveFileWithPrefix(dir string, prefix string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -46,7 +50,7 @@ func RemoveFileWithPrefix(dir string, prefix string) {
 	}
 }
 
-// verifies that only one file with that prefix exists
+// HasFileWithPrefix verifies that exactly one regular file in dir starts with prefix and returns subFolder concatenated with its filename.
 func HasFileWithPrefix(dir string, subFolder string, prefix string) (string, error) {
 	var matches []string
 	entries, err := os.ReadDir(dir)
@@ -72,6 +76,7 @@ func HasFileWithPrefix(dir string, subFolder string, prefix string) (string, err
 	}
 }
 
+// AppendToFile appends content followed by a newline to path, creating the file if it does not exist.
 func AppendToFile(path string, content string) error {
 	// Open the file in append mode, creating it if it doesn't exist
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
@@ -87,6 +92,7 @@ func AppendToFile(path string, content string) error {
 	return nil
 }
 
+// ReadFile reads the file at path and returns its contents split into lines.
 func ReadFile(path string) ([]string, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -102,6 +108,7 @@ func ReadFile(path string) ([]string, error) {
 	return lines, scanner.Err()
 }
 
+// CreateFolder creates a new directory at path with default permissions.
 func CreateFolder(path string) error {
 	err := os.Mkdir(path, os.ModePerm)
 	if err != nil {
@@ -110,6 +117,7 @@ func CreateFolder(path string) error {
 	return nil
 }
 
+// FolderExists reports whether path exists and is a directory.
 func FolderExists(path string) bool {
 	info, err := os.Stat(path)
 	if err == nil {
@@ -121,6 +129,7 @@ func FolderExists(path string) bool {
 	return false
 }
 
+// RemoveFile deletes the file at path and returns any error encountered.
 func RemoveFile(path string) error {
 	err := os.Remove(path)
 	if err != nil {
@@ -130,6 +139,7 @@ func RemoveFile(path string) error {
 	return nil
 }
 
+// DeleteHashesInFile removes any lines from filePath that match a key in hashes.
 func DeleteHashesInFile(filePath string, hashes map[string]bool) error {
 	// if line in file matches then delete it
 	content, err := os.ReadFile(filePath)

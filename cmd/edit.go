@@ -28,6 +28,7 @@ Example usage: fl edit abc123 -d 2025-11-01`,
 	},
 }
 
+// init registers editCmd and its flags with the root command.
 func init() {
 	rootCmd.AddCommand(editCmd)
 

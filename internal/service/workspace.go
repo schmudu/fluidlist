@@ -13,28 +13,34 @@ const (
 	DefaultList = "default"
 )
 
+// GetWorkspaceDir returns the path to the fluidlist workspace directory in the user's home directory.
 func GetWorkspaceDir() string {
 	return os.Getenv("HOME") + "/.fluidlist"
 }
 
+// GetItemsPath returns the path to the items directory inside the workspace.
 func GetItemsPath() string {
 	return GetWorkspaceDir() + "/" + DirItems
 }
 
+// GetListsPath returns the path to the lists directory inside the workspace.
 func GetListsPath() string {
 	return GetWorkspaceDir() + "/" + DirLists
 }
 
+// ValidateWorkspace verifies that the workspace lists and items directories exist.
 func ValidateWorkspace() {
 	validateDirLists()
 	validateDirItems()
 }
 
+// InitializeWorkspace creates and initializes the fluidlist workspace directories and default files.
 func InitializeWorkspace() {
 	workspaceDir := GetWorkspaceDir()
 	initializeDirs(workspaceDir)
 }
 
+// GetCurrentListPath reads the context file and returns the path to the active list file.
 func GetCurrentListPath() (string, error) {
 	// read current context file and return path to list
 	listTitle, error := common.ReadFile(GetWorkspaceDir() + "/" + ContextFile)
@@ -45,6 +51,7 @@ func GetCurrentListPath() (string, error) {
 	return GetListsPath() + "/" + listTitle[0], nil
 }
 
+// initializeDir creates the directory at folderPath and reports whether it was newly created.
 func initializeDir(folderPath string) bool {
 	var dirCreated = false
 	errors := common.CreateFolder(folderPath)
@@ -54,11 +61,13 @@ func initializeDir(folderPath string) bool {
 	return dirCreated
 }
 
+// createDefaultList creates an empty default list file in folderPath.
 func createDefaultList(folderPath string) {
 	// write file default list in lists folder
 	common.WriteFileBytes(folderPath+"/"+DefaultList, nil)
 }
 
+// initializeDirs sets up the workspace directory structure, context file, and default list.
 func initializeDirs(workspaceDir string) {
 	// create root dir
 	initializeDir(workspaceDir)
@@ -82,6 +91,7 @@ func initializeDirs(workspaceDir string) {
 	}
 }
 
+// validateDirLists checks that the lists directory exists and exits if it is missing.
 func validateDirLists() {
 	ok := common.FolderExists(GetListsPath())
 	if !ok {
@@ -90,6 +100,7 @@ func validateDirLists() {
 	}
 }
 
+// validateDirItems checks that the items directory exists and exits if it is missing.
 func validateDirItems() {
 	ok := common.FolderExists(GetItemsPath())
 	if !ok {

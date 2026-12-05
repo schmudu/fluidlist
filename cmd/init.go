@@ -23,6 +23,7 @@ to quickly create a Cobra application.`,
 	},
 }
 
+// init registers initCmd with the root command.
 func init() {
 	rootCmd.AddCommand(initCmd)
 

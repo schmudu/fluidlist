@@ -22,6 +22,7 @@ Example usage: fl add -s "Hello World"`,
 	},
 }
 
+// init registers addCmd and its flags with the root command.
 func init() {
 	rootCmd.AddCommand(addCmd)
 

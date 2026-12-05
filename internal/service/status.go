@@ -13,6 +13,7 @@ const (
 	StatusDone
 )
 
+// Status returns the numeric string code representing s.
 func (s Status) Status() string {
 	switch s {
 	case StatusTodo:
@@ -26,6 +27,7 @@ func (s Status) Status() string {
 	}
 }
 
+// ToString returns the human-readable label for s.
 func (s Status) ToString() string {
 	switch s {
 	case StatusTodo:
@@ -39,6 +41,7 @@ func (s Status) ToString() string {
 	}
 }
 
+// ParseStatus parses a status string into its corresponding Status value.
 func ParseStatus(status string) (Status, error) {
 	switch strings.ToLower(status) {
 	case "todo":

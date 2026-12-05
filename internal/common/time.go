@@ -5,12 +5,14 @@ import (
 	"time"
 )
 
+// CurrentTimeEpoch returns the current Unix timestamp in seconds as a decimal string.
 func CurrentTimeEpoch() string {
 	now := time.Now()
 
 	return strconv.FormatInt(now.Unix(), 10)
 }
 
+// TimeIsInThePast reports whether date is not after the current time.
 func TimeIsInThePast(date time.Time) bool {
 	var nowDate = time.Now()
 
@@ -21,6 +23,7 @@ func TimeIsInThePast(date time.Time) bool {
 	return true
 }
 
+// ParseTime parses date in YYYY-MM-DD, YYYYMMDD, or YYYY/MM/DD format, defaulting to the current time if empty.
 func ParseTime(date string) (time.Time, error) {
 	// return parameters
 	// string - date in string format

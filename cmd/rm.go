@@ -25,6 +25,7 @@ Example usage: fl rm abc123`,
 	},
 }
 
+// init registers rmCmd with the root command.
 func init() {
 	rootCmd.AddCommand(rmCmd)
 

@@ -30,6 +30,7 @@ const (
 	Yaml                  = "yaml"
 )
 
+// EditItem validates the target hash and new field values, then updates the matching item.
 func EditItem(hash string, newDate string, newStatus string, newSummary string) {
 	var errDate, errStatus, errSummary error
 	var parsedDate time.Time
@@ -76,10 +77,12 @@ func EditItem(hash string, newDate string, newStatus string, newSummary string) 
 	editItem(fullHash, parsedDate, parsedStatus, parsedSummary)
 }
 
+// editItem applies parsed updates to the item identified by hash.
 func editItem(hash string, newDate time.Time, newStatus Status, newSummary string) {
 	fmt.Printf("fullHash: %s\n", hash)
 }
 
+// getFullHashFromPartial resolves a partial item hash prefix to its full checksum.
 func getFullHashFromPartial(shortHash string) (string, error) {
 	itemSubFolder, _ := getItemPath(shortHash)
 	folderPath, filePrefix := buildItemPathShortHash(shortHash)
@@ -87,7 +90,7 @@ func getFullHashFromPartial(shortHash string) (string, error) {
 	return fullHash, err
 }
 
-// retrieves hash from parameter. The parameter might be a full hash or might be a short one
+// getFullHash validates hash and resolves a full or partial hash to an existing full item hash.
 func getFullHash(hash string) (string, error) {
 	var ok bool
 	var err error
@@ -111,7 +114,7 @@ func getFullHash(hash string) (string, error) {
 	}
 }
 
-// verifies from list of hashes that the files exist
+// getValidItems resolves each hash in hashes and returns a set of existing full item hashes.
 func getValidItems(hashes []string) map[string]bool {
 	validItems := make(map[string]bool)
 	var err error
@@ -132,11 +135,13 @@ func getValidItems(hashes []string) map[string]bool {
 	return validItems
 }
 
+// RemoveItems removes all valid items matching hashes from listPath and deletes their files.
 func RemoveItems(listPath string, hashes []string) {
 	validItems := getValidItems(hashes)
 	deleteItemsFromList(listPath, validItems)
 }
 
+// deleteItemsFromList deletes the specified hashes from listPath and removes their item files and empty directories.
 func deleteItemsFromList(listPath string, hashes map[string]bool) {
 	err := common.DeleteHashesInFile(listPath, hashes)
 	if err != nil {
@@ -154,6 +159,7 @@ func deleteItemsFromList(listPath string, hashes map[string]bool) {
 
 }
 
+// deleteIfEmpty removes dirPath if it exists and is empty.
 func deleteIfEmpty(dirPath string) error {
 	err := os.Remove(dirPath)
 	if err != nil {
@@ -166,6 +172,7 @@ func deleteIfEmpty(dirPath string) error {
 	return nil
 }
 
+// AddItem creates a new item with the given summary and date and adds it to the default list.
 func AddItem(summary string, date string) {
 	checksum := common.GetChecksum([]byte(common.CurrentTimeEpoch()))
 	folder, file := getItemPath(checksum)
@@ -195,6 +202,7 @@ func AddItem(summary string, date string) {
 	}
 }
 
+// insertIntoFile inserts checksum into the list file at path in chronological order by itemDate.
 func insertIntoFile(path string, checksum string, itemDate time.Time) error {
 	fmt.Printf("Need to insert %s into file\n", itemDate)
 	checksumList, error := common.ReadFile(path)
@@ -228,6 +236,7 @@ func insertLine(filePath string, lineIndex int, newLine string) error {
 	return os.WriteFile(filePath, []byte(output), 0644)
 }
 
+// finditemIndex uses binary search to find the chronological insertion index for itemDate in checksumList.
 func finditemIndex(itemDate time.Time, checksumList []string, startIndex int, endIndex int) (int, error) {
 	// uses binary insertion algorithm to find index to insert item
 	// the insertion index is based on the item creation date
@@ -254,11 +263,13 @@ func finditemIndex(itemDate time.Time, checksumList []string, startIndex int, en
 	return finditemIndex(itemDate, checksumList, startIndex, nextPotentialIndexMatch)
 }
 
+// getItemDateFromHash loads the item identified by hash and returns its date.
 func getItemDateFromHash(hash string) time.Time {
 	item, _ := getItemObject(hash)
 	return item.date
 }
 
+// ListItems prints the items in the current context list using the specified formatting flags.
 func ListItems(flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
 	listName, error := GetContext()
 	if error != nil {
@@ -268,10 +279,12 @@ func ListItems(flagAll bool, flagDate bool, flagOutput string, flagSimple bool) 
 	printItems(listName, flagAll, flagDate, flagOutput, flagSimple)
 }
 
+// getItemHashes reads and returns all item hashes stored in listName.
 func getItemHashes(listName string) ([]string, error) {
 	return common.ReadFile(GetListsPath() + "/" + listName)
 }
 
+// printItems loads item hashes for listName and prints them using the requested formatting options.
 func printItems(listName string, flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
 	hashes, error := getItemHashes(listName)
 	if error != nil {
@@ -280,6 +293,7 @@ func printItems(listName string, flagAll bool, flagDate bool, flagOutput string,
 	printItemObjects(hashes, flagAll, flagDate, flagOutput, flagSimple)
 }
 
+// printItemObjects dispatches item output formatting to JSON, YAML, or terminal output.
 func printItemObjects(hashes []string, flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
 	if flagOutput == Json {
 		printFormatJson(hashes, flagAll, flagDate, flagSimple)
@@ -290,6 +304,7 @@ func printItemObjects(hashes []string, flagAll bool, flagDate bool, flagOutput s
 	}
 }
 
+// printFormatJson prints the items corresponding to hashes in JSON format.
 func printFormatJson(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
 	fmt.Printf("{\"items\": [\n")
 	for i, hash := range slices.Backward(hashes) {
@@ -318,6 +333,7 @@ func printFormatJson(hashes []string, flagAll bool, flagDate bool, flagSimple bo
 	fmt.Printf("]}\n")
 }
 
+// printFormatYaml prints the items corresponding to hashes in YAML format.
 func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
 	fmt.Printf("items:\n")
 	for _, hash := range slices.Backward(hashes) {
@@ -349,6 +365,7 @@ func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagSimple bo
 	}
 }
 
+// buildInitialSpace returns the leading separator string for an item summary based on flagSimple.
 func buildInitialSpace(flagSimple bool) string {
 	if flagSimple {
 		return ""
@@ -356,6 +373,7 @@ func buildInitialSpace(flagSimple bool) string {
 	return " "
 }
 
+// printFormatTerminal prints the items corresponding to hashes in human-readable terminal format.
 func printFormatTerminal(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
 	var initialSpace = buildInitialSpace(flagSimple)
 
@@ -371,12 +389,14 @@ func printFormatTerminal(hashes []string, flagAll bool, flagDate bool, flagSimpl
 	}
 }
 
+// printItemCompletionStatus prints the formatted completion status when printFlag is true.
 func printItemCompletionStatus(status string, printFlag bool) {
 	if printFlag {
 		fmt.Printf(" [%-11s]", status)
 	}
 }
 
+// printItemDate prints the formatted item date when printFlag is true.
 func printItemDate(date time.Time, printFlag bool) {
 	if printFlag {
 		fmt.Printf("%3s %3s %2s %4s",
@@ -387,6 +407,7 @@ func printItemDate(date time.Time, printFlag bool) {
 	}
 }
 
+// printItemHash prints the full or abbreviated colored item hash unless flagSimple is true.
 func printItemHash(hash string, flagAll bool, flagSimple bool) {
 	if flagSimple {
 		return
@@ -397,6 +418,7 @@ func printItemHash(hash string, flagAll bool, flagSimple bool) {
 	}
 }
 
+// getItemObject reads the item file for hash and parses it into an Item.
 func getItemObject(hash string) (Item, error) {
 	itemPathFolder, itemPathFile := getItemPath(hash)
 	path := GetItemsPath() + "/" + itemPathFolder + "/" + itemPathFile
@@ -408,6 +430,7 @@ func getItemObject(hash string) (Item, error) {
 	return item, nil
 }
 
+// buildItem parses a comma-delimited item record into an Item struct.
 func buildItem(hash string, content string) Item {
 	data := strings.Split(content, ",")
 	date, _ := time.Parse(time.DateOnly, data[0])
@@ -415,14 +438,17 @@ func buildItem(hash string, content string) Item {
 	return Item{hash: hash, status: Status(status), date: date, summary: data[2]}
 }
 
+// getDefaultStatus returns the default Status assigned to new items.
 func getDefaultStatus() Status {
 	return StatusDone
 }
 
+// buildItemPathShortHash returns the item subfolder path and filename prefix for a short checksum.
 func buildItemPathShortHash(checksum string) (string, string) {
 	return GetItemsPath() + "/" + checksum[0:HashMinLength], checksum[HashMinLength:]
 }
 
+// buildItemPath returns the full filesystem path to the item file for checksum.
 func buildItemPath(checksum string) string {
 	// returns folder, filename
 	if len(checksum) < HashMinLength {
@@ -431,6 +457,7 @@ func buildItemPath(checksum string) string {
 	return GetItemsPath() + "/" + checksum[0:HashMinLength] + "/" + checksum[HashMinLength:]
 }
 
+// getItemPath splits checksum into its item subfolder name and filename.
 func getItemPath(checksum string) (string, string) {
 	// returns folder, filename
 	if len(checksum) < HashMinLength {

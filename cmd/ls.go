@@ -35,6 +35,7 @@ Example usage: fl ls --all --output yaml`,
 	},
 }
 
+// init registers lsCmd and its persistent flags with the root command.
 func init() {
 	rootCmd.AddCommand(lsCmd)
 
