@@ -61,7 +61,7 @@ func EditItem(hash string, newDate string, newStatus string, newSummary string) 
 
 	if newDate != "" {
 		hashesToDelete := map[string]bool{
-			hash: true,
+			fullHash: true,
 		}
 
 		// step 1 - remove hash from current list
@@ -73,7 +73,7 @@ func EditItem(hash string, newDate string, newStatus string, newSummary string) 
 		common.DeleteHashesInFile(listPath, hashesToDelete)
 
 		// step 2 - insert hash into file
-		err = insertIntoFile(listPath, hash, parsedDate)
+		err = insertIntoFile(listPath, fullHash, parsedDate)
 		//func insertIntoFile(path string, checksum string, itemDate time.Time) error {
 	}
 }
