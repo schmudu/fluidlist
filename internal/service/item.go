@@ -312,7 +312,6 @@ func findItemIndex(itemDate time.Time, checksumList []string, startIndex int, en
 	nextPotentialIndexMatch := (startIndex + endIndex) / 2
 
 	nextPotentialDate := getItemDateFromHash(checksumList[nextPotentialIndexMatch])
-	fmt.Printf("====potential index: %d date:%s\n", nextPotentialIndexMatch, nextPotentialDate)
 	if nextPotentialIndexMatch == startIndex {
 		if itemDate.After(nextPotentialDate) {
 			return startIndex + 1, nil
