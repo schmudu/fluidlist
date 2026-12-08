@@ -236,7 +236,7 @@ func deleteIfEmpty(dirPath string) error {
 	return nil
 }
 
-// AddItem creates a new item with the given summary and date and adds it to the default list.
+// AddItem creates a new item with the given summary and date and adds it to the current list.
 func AddItem(summary string, date string) {
 	checksum := common.GetChecksum([]byte(common.CurrentTimeEpoch()))
 	folder, file := getItemPath(checksum)
@@ -245,6 +245,13 @@ func AddItem(summary string, date string) {
 	itemDate, err := common.ParseTime(date)
 	if err != nil {
 		fmt.Printf("ERROR: Unable to insert item due to error: %s\n", err)
+		return
+	}
+
+	// get path to list
+	listPath, err := GetCurrentListPath()
+	if err != nil {
+		fmt.Printf("ERROR: Unable to find current list. %s\n", err.Error())
 		return
 	}
 
@@ -257,8 +264,6 @@ func AddItem(summary string, date string) {
 	// write file
 	common.WriteFileBytes(folderPath+"/"+file, append([]byte(itemDate.Format(time.DateOnly)+ItemsDelimiter+status.Status()+ItemsDelimiter), []byte(summary)...))
 
-	// get path to list
-	listPath := GetListsPath() + "/" + "default"
 	if common.TimeIsInThePast(itemDate) {
 		insertIntoFile(listPath, checksum, itemDate)
 	} else {

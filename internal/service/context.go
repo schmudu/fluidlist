@@ -17,3 +17,9 @@ func GetContext() (string, error) {
 	}
 	return content[0], nil
 }
+
+// SetContext writes listName to the workspace context file, making it the active list.
+func SetContext(listName string) error {
+	workspaceDir := GetWorkspaceDir()
+	return common.WriteFileBytes(workspaceDir+"/"+ContextFile, []byte(listName))
+}

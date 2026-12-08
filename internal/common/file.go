@@ -159,3 +159,8 @@ func DeleteHashesInFile(filePath string, hashes map[string]bool) error {
 	output := strings.Join(updatedLines, "\n")
 	return os.WriteFile(filePath, []byte(output), 0644)
 }
+
+// RenameFile moves the file at oldPath to newPath and returns any error encountered.
+func RenameFile(oldPath string, newPath string) error {
+	return os.Rename(oldPath, newPath)
+}
