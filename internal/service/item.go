@@ -150,8 +150,7 @@ func editItem(hash string, newDate time.Time, newStatus Status, newSummary strin
 	} else {
 		newContent += currentItem.summary
 	}
-	common.WriteFileBytes(folderPath+"/"+file, []byte(newContent))
-	return nil
+	return common.WriteFileBytes(folderPath+"/"+file, []byte(newContent))
 }
 
 // getFullHashFromPartial resolves a partial item hash prefix to its full checksum.
@@ -280,10 +279,17 @@ func AddItem(summary string, date string, kanbanStatus string) {
 	}
 
 	folderPath := GetItemsPath() + "/" + folder
-	common.CreateFolder(folderPath)
+	if err := common.CreateFolder(folderPath); err != nil && !errors.Is(err, os.ErrExist) {
+		fmt.Printf("ERROR: Unable to create item folder. %s\n", err)
+		return
+	}
 
 	// write file
-	common.WriteFileBytes(folderPath+"/"+file, append([]byte(itemDate.Format(time.DateOnly)+ItemsDelimiter+status.Status()+ItemsDelimiter), []byte(summary)...))
+	content := append([]byte(itemDate.Format(time.DateOnly)+ItemsDelimiter+status.Status()+ItemsDelimiter), []byte(summary)...)
+	if err := common.WriteFileBytes(folderPath+"/"+file, content); err != nil {
+		fmt.Printf("ERROR: Unable to save item. %s\n", err)
+		return
+	}
 
 	if err := insertIntoFile(listPath, checksum, itemDate); err != nil {
 		fmt.Printf("ERROR: Item was saved but could not be added to the current list. Its full hash is %s. %s\n", checksum, err)

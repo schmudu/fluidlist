@@ -62,9 +62,9 @@ func initializeDir(folderPath string) bool {
 }
 
 // createDefaultList creates an empty default list file in folderPath.
-func createDefaultList(folderPath string) {
+func createDefaultList(folderPath string) error {
 	// write file default list in lists folder
-	common.WriteFileBytes(folderPath+"/"+DefaultList, nil)
+	return common.WriteFileBytes(folderPath+"/"+DefaultList, nil)
 }
 
 // initializeDirs sets up the workspace directory structure, context file, and default list.
@@ -73,11 +73,17 @@ func initializeDirs(workspaceDir string) {
 	initializeDir(workspaceDir)
 
 	// create context file - tracks current list
-	common.WriteFileBytes(workspaceDir+"/"+ContextFile, []byte(DefaultList))
+	if err := common.WriteFileBytes(workspaceDir+"/"+ContextFile, []byte(DefaultList)); err != nil {
+		fmt.Printf("ERROR: Unable to initialize workspace at %s. %s\n", workspaceDir, err)
+		return
+	}
 
 	// create lists dir
 	var dirCreated = initializeDir(GetListsPath())
-	createDefaultList(GetListsPath())
+	if err := createDefaultList(GetListsPath()); err != nil {
+		fmt.Printf("ERROR: Unable to create the default list. %s\n", err)
+		return
+	}
 
 	if dirCreated {
 		// create items dir

@@ -48,7 +48,10 @@ func AddList(listName string) {
 		return
 	}
 
-	common.WriteFileBytes(buildListPath(listName), nil)
+	if err := common.WriteFileBytes(buildListPath(listName), nil); err != nil {
+		fmt.Printf("ERROR: Unable to add list '%s'. %s\n", listName, err)
+		return
+	}
 	fmt.Printf("INFO: List '%s' created.\n", listName)
 }
 

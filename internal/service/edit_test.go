@@ -140,3 +140,25 @@ func TestLoadListItemsSkipsUnreadableItems(t *testing.T) {
 		t.Errorf("loadListItems() = %v, want only the readable item", items)
 	}
 }
+
+func TestAddItemWriteFailureLeavesListUnchanged(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to read-only directories")
+	}
+	listPath := setUpWorkspace(t)
+	AddItem("existing", "2026-11-01", "")
+	before := readList(t, listPath)
+
+	// Make the items directory read-only so the new item cannot be saved.
+	itemsPath := GetItemsPath()
+	if err := os.Chmod(itemsPath, 0555); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	t.Cleanup(func() { os.Chmod(itemsPath, 0755) })
+
+	AddItem("new", "2026-12-01", "")
+
+	if after := readList(t, listPath); !slices.Equal(after, before) {
+		t.Errorf("list changed after failed add: got %v, want %v", after, before)
+	}
+}

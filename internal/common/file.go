@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"strings"
 )
@@ -14,13 +13,12 @@ func GetChecksumFilepath(checksum string) {
 
 }
 
-// WriteFileBytes writes content to the file at path and terminates on error.
+// WriteFileBytes writes content to the file at path, replacing any existing content.
 func WriteFileBytes(path string, content []byte) error {
-	err := os.WriteFile(path, content, 0644)
-	if err != nil {
-		log.Fatalf("Failed to write file: %s", err)
+	if err := os.WriteFile(path, content, 0644); err != nil {
+		return fmt.Errorf("failed to write file: %w", err)
 	}
-	return err
+	return nil
 }
 
 // FileExists reports whether path exists and is a regular file rather than a directory.
@@ -81,15 +79,15 @@ func AppendToFile(path string, content string) error {
 	// Open the file in append mode, creating it if it doesn't exist
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	defer f.Close()
 
 	// Append text to the file
 	if _, err := f.WriteString(content + "\n"); err != nil {
-		log.Fatal(err)
+		f.Close()
+		return err
 	}
-	return nil
+	return f.Close()
 }
 
 // ReadFile reads the file at path and returns its contents split into lines.
