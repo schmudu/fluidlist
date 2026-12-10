@@ -82,3 +82,13 @@ func TestAddItemRejectsMultiLineSummary(t *testing.T) {
 		t.Errorf("list has %d items after adding a multi-line summary, want 0", len(items))
 	}
 }
+
+func TestAddItemRejectsEmptySummary(t *testing.T) {
+	listPath := setUpWorkspace(t)
+
+	AddItem("", "", "")
+
+	if items := readList(t, listPath); len(items) != 0 {
+		t.Errorf("list has %d items after adding an empty summary, want 0", len(items))
+	}
+}
