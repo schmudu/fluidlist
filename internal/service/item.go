@@ -342,13 +342,13 @@ func getItemDateFromHash(hash string) time.Time {
 }
 
 // ListItems prints the items in the current context list using the specified formatting flags.
-func ListItems(flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
+func ListItems(flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagOutput string, flagSimple bool) {
 	listName, err := GetContext()
 	if err != nil {
 		fmt.Printf("Error getting context file: %s\n", err.Error())
 		return
 	}
-	printItems(listName, flagAll, flagDate, flagOutput, flagSimple)
+	printItems(listName, flagAll, flagDate, flagKanbanStatus, flagFullHash, flagOutput, flagSimple)
 }
 
 // getItemHashes reads and returns all item hashes stored in listName.
@@ -357,27 +357,27 @@ func getItemHashes(listName string) ([]string, error) {
 }
 
 // printItems loads item hashes for listName and prints them using the requested formatting options.
-func printItems(listName string, flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
+func printItems(listName string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagOutput string, flagSimple bool) {
 	hashes, err := getItemHashes(listName)
 	if err != nil {
 		return
 	}
-	printItemObjects(hashes, flagAll, flagDate, flagOutput, flagSimple)
+	printItemObjects(hashes, flagAll, flagDate, flagKanbanStatus, flagFullHash, flagOutput, flagSimple)
 }
 
 // printItemObjects dispatches item output formatting to JSON, YAML, or terminal output.
-func printItemObjects(hashes []string, flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
+func printItemObjects(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagOutput string, flagSimple bool) {
 	if flagOutput == Json {
-		printFormatJson(hashes, flagAll, flagDate, flagSimple)
+		printFormatJson(hashes, flagAll, flagDate, flagKanbanStatus, flagSimple)
 	} else if flagOutput == Yaml {
-		printFormatYaml(hashes, flagAll, flagDate, flagSimple)
+		printFormatYaml(hashes, flagAll, flagDate, flagKanbanStatus, flagFullHash, flagSimple)
 	} else {
-		printFormatTerminal(hashes, flagAll, flagDate, flagSimple)
+		printFormatTerminal(hashes, flagAll, flagDate, flagKanbanStatus, flagFullHash, flagSimple)
 	}
 }
 
 // printFormatJson prints the items corresponding to hashes in JSON format.
-func printFormatJson(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
+func printFormatJson(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagSimple bool) {
 	fmt.Printf("{\"items\": [\n")
 	for i, hash := range slices.Backward(hashes) {
 		if hash != "" {
@@ -394,6 +394,11 @@ func printFormatJson(hashes []string, flagAll bool, flagDate bool, flagSimple bo
 				if flagAll || flagDate {
 					fmt.Printf(",\"date\":\"%s\"", item.date)
 				}
+
+				// print kanban status
+				if flagAll || flagKanbanStatus {
+					fmt.Printf(",\"status\":\"%s\"", item.status.ToString())
+				}
 			}
 			fmt.Printf("}")
 			if i > 0 {
@@ -406,7 +411,7 @@ func printFormatJson(hashes []string, flagAll bool, flagDate bool, flagSimple bo
 }
 
 // printFormatYaml prints the items corresponding to hashes in YAML format.
-func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
+func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagSimple bool) {
 	fmt.Printf("items:\n")
 	for _, hash := range slices.Backward(hashes) {
 		if hash != "" {
@@ -423,13 +428,19 @@ func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagSimple bo
 
 				// print SHA
 				fmt.Printf("  sha: ")
-				printItemHash(hash, flagAll, flagSimple)
+				printItemHash(hash, flagAll || flagFullHash, flagSimple)
 				fmt.Println()
 
 				// print date
 				if flagAll || flagDate {
 					fmt.Printf("  date: ")
 					printItemDate(item.date, flagAll || flagDate && !flagSimple)
+					fmt.Println()
+				}
+
+				// print kanban status
+				if flagAll || flagKanbanStatus {
+					fmt.Printf("  status: %s", item.status.ToString())
 					fmt.Println()
 				}
 			}
@@ -446,15 +457,15 @@ func buildInitialSpace(flagSimple bool) string {
 }
 
 // printFormatTerminal prints the items corresponding to hashes in human-readable terminal format.
-func printFormatTerminal(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
+func printFormatTerminal(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagSimple bool) {
 	var initialSpace = buildInitialSpace(flagSimple)
 
 	for _, hash := range slices.Backward(hashes) {
 		if hash != "" {
 			item, _ := getItemObject(hash)
-			printItemHash(hash, flagAll, flagSimple)
+			printItemHash(hash, flagAll || flagFullHash, flagSimple)
 			printItemDate(item.date, (flagAll || flagDate) && !flagSimple)
-			printItemCompletionStatus(item.status.ToString(), flagAll && !flagSimple)
+			printItemCompletionStatus(item.status.ToString(), (flagAll || flagKanbanStatus) && !flagSimple)
 			fmt.Printf("%s%s", initialSpace, item.summary)
 			fmt.Println()
 		}
@@ -480,10 +491,10 @@ func printItemDate(date time.Time, printFlag bool) {
 }
 
 // printItemHash prints the full or abbreviated colored item hash unless flagSimple is true.
-func printItemHash(hash string, flagAll bool, flagSimple bool) {
+func printItemHash(hash string, flagFullHash bool, flagSimple bool) {
 	if flagSimple {
 		return
-	} else if flagAll {
+	} else if flagFullHash {
 		fmt.Printf("%s%s %s", common.Green, hash, common.Reset)
 	} else {
 		fmt.Printf("%s%.*s %s", common.Green, ListNumHashCharacters, hash, common.Reset)

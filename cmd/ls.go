@@ -18,6 +18,8 @@ var lsCmd = &cobra.Command{
 Example usage: fl ls --all --output yaml`,
 	Run: func(cmd *cobra.Command, args []string) {
 		date, err := cmd.Flags().GetBool("date")
+		kanbanStatus, err := cmd.Flags().GetBool("kanban-status")
+		fullHash, err := cmd.Flags().GetBool("full-hash")
 		all, err := cmd.Flags().GetBool("all")
 		output, err := cmd.Flags().GetString("output")
 		simple, err := cmd.Flags().GetBool("simple")
@@ -30,8 +32,14 @@ Example usage: fl ls --all --output yaml`,
 		} else if simple && date {
 			fmt.Println("You cannot use --date flag in conjunction with --all.")
 			return
+		} else if simple && kanbanStatus {
+			fmt.Println("You cannot use --simple flag in conjunction with --kanban-status.")
+			return
+		} else if simple && fullHash {
+			fmt.Println("You cannot use --simple flag in conjunction with --full-hash.")
+			return
 		}
-		service.ListItems(all, date, output, simple)
+		service.ListItems(all, date, kanbanStatus, fullHash, output, simple)
 	},
 }
 
@@ -49,6 +57,8 @@ func init() {
 	// is called directly, e.g.:
 	// lsCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 	lsCmd.PersistentFlags().BoolP("date", "d", false, "Show date")
+	lsCmd.PersistentFlags().BoolP("kanban-status", "k", false, "Show kanban status")
+	lsCmd.PersistentFlags().BoolP("full-hash", "f", false, "Show full item hash")
 	lsCmd.PersistentFlags().BoolP("all", "a", false, "Show all attributes without truncate.")
 	lsCmd.PersistentFlags().StringP("output", "o", "", "Output in different formats. Available options: 'json' or 'yaml'.")
 	lsCmd.PersistentFlags().BoolP("simple", "s", false, "Only output item title.")
