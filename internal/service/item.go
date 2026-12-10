@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	strconv2 "strconv"
 	"strings"
 	"syscall"
@@ -292,16 +293,13 @@ func newItemHash() (string, error) {
 
 // insertIntoFile inserts checksum into the list file at path in chronological order by itemDate.
 func insertIntoFile(path string, checksum string, itemDate time.Time) error {
-	var insertIndex int
 	checksumList, err := common.ReadFile(path)
 	if err != nil {
 		return err
 	}
 
-	insertIndex, err = findItemIndex(itemDate, checksumList, 0, len(checksumList)-1)
-	insertLine(path, insertIndex, checksum)
-
-	return nil
+	insertIndex := findItemIndex(itemDate, checksumList, getItemDateFromHash)
+	return insertLine(path, insertIndex, checksum)
 }
 
 // insertLine inserts text at a 0-based line index.
@@ -324,30 +322,22 @@ func insertLine(filePath string, lineIndex int, newLine string) error {
 	return os.WriteFile(filePath, []byte(output), 0644)
 }
 
-// findItemIndex uses binary search to find the chronological insertion index for itemDate in checksumList.
-func findItemIndex(itemDate time.Time, checksumList []string, startIndex int, endIndex int) (int, error) {
-	// uses binary insertion algorithm to find index to insert item
-	// the insertion index is based on the item creation date
-	// if checksumList is empty, then return first spot
-	if len(checksumList) == 0 {
-		return 0, nil
-	}
+// findItemIndex returns the index at which an item dated itemDate should be inserted
+// into checksumList to keep it in chronological order. The new item goes after every
+// item on the same day, so same-day items stay in the order they were added.
+// dateOf looks up the date of the item with the given hash.
+func findItemIndex(itemDate time.Time, checksumList []string, dateOf func(string) time.Time) int {
+	// Stored dates have no time of day and parse as midnight UTC, so compare by day only.
+	itemDay := truncateToDay(itemDate)
+	return sort.Search(len(checksumList), func(i int) bool {
+		return dateOf(checksumList[i]).After(itemDay)
+	})
+}
 
-	nextPotentialIndexMatch := (startIndex + endIndex) / 2
-
-	nextPotentialDate := getItemDateFromHash(checksumList[nextPotentialIndexMatch])
-	if nextPotentialIndexMatch == startIndex {
-		if itemDate.After(nextPotentialDate) {
-			return startIndex + 1, nil
-		}
-
-		return startIndex, nil
-	} else if itemDate.After(nextPotentialDate) {
-		// if potential index matches start index, then return
-		return findItemIndex(itemDate, checksumList, nextPotentialIndexMatch, endIndex)
-	}
-
-	return findItemIndex(itemDate, checksumList, startIndex, nextPotentialIndexMatch)
+// truncateToDay returns date's calendar day in the same form stored item dates are parsed into.
+func truncateToDay(date time.Time) time.Time {
+	day, _ := time.Parse(time.DateOnly, date.Format(time.DateOnly))
+	return day
 }
 
 // getItemDateFromHash loads the item identified by hash and returns its date.
