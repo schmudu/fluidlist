@@ -72,23 +72,29 @@ func initializeDirs(workspaceDir string) {
 	// create root dir
 	initializeDir(workspaceDir)
 
-	// create context file - tracks current list
-	if err := common.WriteFileBytes(workspaceDir+"/"+ContextFile, []byte(DefaultList)); err != nil {
-		fmt.Printf("ERROR: Unable to initialize workspace at %s. %s\n", workspaceDir, err)
-		return
+	// create context file - tracks current list. Only when missing, so re-running
+	// init does not switch the user back to the default list.
+	contextPath := workspaceDir + "/" + ContextFile
+	if !common.FileExists(contextPath) {
+		if err := common.WriteFileBytes(contextPath, []byte(DefaultList)); err != nil {
+			fmt.Printf("ERROR: Unable to initialize workspace at %s. %s\n", workspaceDir, err)
+			return
+		}
 	}
 
 	// create lists dir
 	var dirCreated = initializeDir(GetListsPath())
-	if err := createDefaultList(GetListsPath()); err != nil {
-		fmt.Printf("ERROR: Unable to create the default list. %s\n", err)
-		return
+
+	// create the default list only when missing, so re-running init does not empty it
+	if !common.FileExists(GetListsPath() + "/" + DefaultList) {
+		if err := createDefaultList(GetListsPath()); err != nil {
+			fmt.Printf("ERROR: Unable to create the default list. %s\n", err)
+			return
+		}
 	}
 
-	if dirCreated {
-		// create items dir
-		initializeDir(GetItemsPath())
-	}
+	// create items dir; also repairs a workspace whose items dir is missing
+	initializeDir(GetItemsPath())
 
 	if dirCreated {
 		fmt.Printf("INFO: Workspace folders created and initialized: %s\n", workspaceDir)
