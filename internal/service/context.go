@@ -1,6 +1,8 @@
 package service
 
 import (
+	"fmt"
+
 	"github.com/schmudu/fluidlist/internal/common"
 )
 
@@ -14,6 +16,13 @@ func GetContext() (string, error) {
 	content, error := common.ReadFile(workspaceDir + "/" + ContextFile)
 	if error != nil {
 		return "", error
+	}
+	if len(content) == 0 || content[0] == "" {
+		return "", fmt.Errorf("the current list is not set because the context file is empty.  Run 'fl list use <name>' to choose a list")
+	}
+	// the name becomes a file path, so reject anything that is not a valid list name
+	if err := validateListName(content[0]); err != nil {
+		return "", fmt.Errorf("the context file does not name a valid list.  Run 'fl list use <name>' to choose a list.  %s", err)
 	}
 	return content[0], nil
 }

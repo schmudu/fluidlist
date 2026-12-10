@@ -42,13 +42,11 @@ func InitializeWorkspace() {
 
 // GetCurrentListPath reads the context file and returns the path to the active list file.
 func GetCurrentListPath() (string, error) {
-	// read current context file and return path to list
-	listTitle, error := common.ReadFile(GetWorkspaceDir() + "/" + ContextFile)
-	if error != nil {
-		return "", error
+	listName, err := GetContext()
+	if err != nil {
+		return "", err
 	}
-
-	return GetListsPath() + "/" + listTitle[0], nil
+	return buildListPath(listName), nil
 }
 
 // initializeDir creates the directory at folderPath and reports whether it was newly created.
