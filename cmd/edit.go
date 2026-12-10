@@ -18,7 +18,7 @@ var editCmd = &cobra.Command{
 Example usage: fl edit abc123 -d 2025-11-01`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if len(args) == 0 {
-			fmt.Println("ERROR: Must provide hash with edit command.  Example usage: `fl edit <hash> -d 2026-01-007`.")
+			fmt.Println("ERROR: Must provide hash with edit command.  Example usage: `fl edit <hash> -d 2026-01-07`.")
 			return
 		}
 		date, _ := cmd.Flags().GetString("date")

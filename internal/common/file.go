@@ -8,11 +8,6 @@ import (
 	"strings"
 )
 
-// GetChecksumFilepath is a placeholder for resolving a file path from a checksum.
-func GetChecksumFilepath(checksum string) {
-
-}
-
 // WriteFileBytes writes content to the file at path, replacing any existing content.
 func WriteFileBytes(path string, content []byte) error {
 	if err := os.WriteFile(path, content, 0644); err != nil {
@@ -30,24 +25,6 @@ func FileExists(path string) bool {
 		return false
 	}
 	return !info.IsDir()
-}
-
-// RemoveFileWithPrefix deletes all regular files in dir whose names start with prefix.
-func RemoveFileWithPrefix(dir string, prefix string) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-
-	for _, entry := range entries {
-		// !entry.IsDir() ensures we only match files, not subdirectories
-		if !entry.IsDir() && strings.HasPrefix(entry.Name(), prefix) {
-			err = os.Remove(dir + "/" + entry.Name())
-			if err != nil {
-				fmt.Printf("Error removing file: %s\n", err)
-			}
-		}
-	}
 }
 
 // HasFileWithPrefix verifies that exactly one regular file in dir starts with prefix and returns subFolder concatenated with its filename.
@@ -74,22 +51,6 @@ func HasFileWithPrefix(dir string, subFolder string, prefix string) (string, err
 	} else {
 		return "", errors.New(fmt.Sprintf("No match found for prefix %s", prefix))
 	}
-}
-
-// AppendToFile appends content followed by a newline to path, creating the file if it does not exist.
-func AppendToFile(path string, content string) error {
-	// Open the file in append mode, creating it if it doesn't exist
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-	if err != nil {
-		return err
-	}
-
-	// Append text to the file
-	if _, err := f.WriteString(content + "\n"); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
 }
 
 // ReadFile reads the file at path and returns its contents split into lines.

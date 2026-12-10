@@ -27,27 +27,6 @@ func TestWriteFileBytesWritesContent(t *testing.T) {
 	}
 }
 
-func TestAppendToFileReturnsErrorOnFailure(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "missing-dir", "file")
-
-	if err := AppendToFile(path, "line"); err == nil {
-		t.Errorf("AppendToFile(%s) returned no error", path)
-	}
-}
-
-func TestAppendToFileAppendsLine(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "file")
-
-	for _, line := range []string{"first", "second"} {
-		if err := AppendToFile(path, line); err != nil {
-			t.Fatalf("AppendToFile() returned error: %v", err)
-		}
-	}
-	if got, _ := os.ReadFile(path); string(got) != "first\nsecond\n" {
-		t.Errorf("file content = %q, want %q", got, "first\nsecond\n")
-	}
-}
-
 func TestFileExists(t *testing.T) {
 	dir := t.TempDir()
 	filePath := filepath.Join(dir, "file")
