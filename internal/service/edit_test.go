@@ -72,3 +72,13 @@ func TestEditItemFailureLeavesListUnchanged(t *testing.T) {
 		t.Errorf("list changed after failed edit: got %v, want %v", after, before)
 	}
 }
+
+func TestAddItemRejectsMultiLineSummary(t *testing.T) {
+	listPath := setUpWorkspace(t)
+
+	AddItem("first line\nsecond line", "", "")
+
+	if items := readList(t, listPath); len(items) != 0 {
+		t.Errorf("list has %d items after adding a multi-line summary, want 0", len(items))
+	}
+}

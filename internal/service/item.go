@@ -261,6 +261,11 @@ func AddItem(summary string, date string, kanbanStatus string) {
 		return
 	}
 
+	if err := validateSummaryIsSingleLine(summary); err != nil {
+		fmt.Printf("ERROR: Unable to insert item due to error: %s\n", err)
+		return
+	}
+
 	status, err := parseStatusOrDefault(kanbanStatus)
 	if err != nil {
 		fmt.Printf("ERROR: Unable to insert item due to error: %s\n", err)
