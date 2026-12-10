@@ -4,6 +4,7 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
@@ -14,16 +15,21 @@ var rootCmd = &cobra.Command{
 	Use:   "fl",
 	Short: "Command line interface for fluidlist",
 	Long:  `CLI for managing todo items.`,
-	// Uncomment the following line if your bare application
-	// has an action associated with it:
-	// Run: func(cmd *cobra.Command, args []string) { },
+	// Execute prints errors itself, so they go to stderr with an "ERROR:" prefix.
+	SilenceErrors: true,
+	// Runs after flag parsing: usage text still follows a bad flag or argument,
+	// but not an error from running the command.
+	PersistentPreRun: func(cmd *cobra.Command, args []string) {
+		cmd.SilenceUsage = true
+	},
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.
 // This is called by main.main(). It only needs to happen once to the rootCmd.
+// A command that fails prints its error to stderr and exits with status 1.
 func Execute() {
-	err := rootCmd.Execute()
-	if err != nil {
+	if err := rootCmd.Execute(); err != nil {
+		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		os.Exit(1)
 	}
 }

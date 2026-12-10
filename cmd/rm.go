@@ -4,6 +4,7 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/schmudu/fluidlist/internal/service"
@@ -16,17 +17,15 @@ var rmCmd = &cobra.Command{
 	Short: "Remove item",
 	Long: `Remove item from current list.
 Example usage: fl rm abc123`,
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) == 0 {
-			fmt.Println("ERROR: Must provide at least one hash with rm command.  Example usage: `fl rm <hash> [<hash>...]`.")
-			return
+			return errors.New("Must provide at least one hash with rm command.  Example usage: `fl rm <hash> [<hash>...]`.")
 		}
 		listPath, err := service.GetCurrentListPath()
 		if err != nil {
-			fmt.Printf("ERROR: Unable to find current list. %s\n", err.Error())
-			return
+			return fmt.Errorf("Unable to find current list. %s", err.Error())
 		}
-		service.RemoveItems(listPath, args)
+		return service.RemoveItems(listPath, args)
 	},
 }
 

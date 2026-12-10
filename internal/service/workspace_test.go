@@ -8,12 +8,14 @@ import (
 
 func TestInitializeWorkspaceAgainKeepsListsAndContext(t *testing.T) {
 	defaultListPath := setUpWorkspace(t)
-	AddItem("keep me", "2026-12-01", "")
-	AddList("work")
-	UseList("work")
+	must(t, AddItem("keep me", "2026-12-01", ""))
+	must(t, AddList("work"))
+	must(t, UseList("work"))
 	itemsBefore := readList(t, defaultListPath)
 
-	InitializeWorkspace()
+	if err := InitializeWorkspace(); err != nil {
+		t.Fatalf("InitializeWorkspace() again returned error: %v", err)
+	}
 
 	if itemsAfter := readList(t, defaultListPath); !slices.Equal(itemsAfter, itemsBefore) {
 		t.Errorf("default list after re-init = %v, want %v", itemsAfter, itemsBefore)
@@ -29,7 +31,9 @@ func TestInitializeWorkspaceRecreatesMissingItemsDir(t *testing.T) {
 		t.Fatalf("removing items dir: %v", err)
 	}
 
-	InitializeWorkspace()
+	if err := InitializeWorkspace(); err != nil {
+		t.Fatalf("InitializeWorkspace() returned error: %v", err)
+	}
 
 	if info, err := os.Stat(GetItemsPath()); err != nil || !info.IsDir() {
 		t.Errorf("items dir missing after re-init: %v", err)

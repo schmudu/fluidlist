@@ -34,8 +34,8 @@ func TestGetContextRejectsBadContextFile(t *testing.T) {
 
 func TestGetCurrentListPathUsesContext(t *testing.T) {
 	setUpWorkspace(t)
-	AddList("work")
-	UseList("work")
+	must(t, AddList("work"))
+	must(t, UseList("work"))
 
 	got, err := GetCurrentListPath()
 	if err != nil {

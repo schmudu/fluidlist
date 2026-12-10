@@ -4,7 +4,7 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
-	"fmt"
+	"errors"
 
 	"github.com/schmudu/fluidlist/internal/service"
 	"github.com/spf13/cobra"
@@ -16,15 +16,14 @@ var editCmd = &cobra.Command{
 	Short: "Edit item",
 	Long: `Edit item date, item summary, or kanban status.
 Example usage: fl edit abc123 -d 2025-11-01`,
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) == 0 {
-			fmt.Println("ERROR: Must provide hash with edit command.  Example usage: `fl edit <hash> -d 2026-01-07`.")
-			return
+			return errors.New("Must provide hash with edit command.  Example usage: `fl edit <hash> -d 2026-01-07`.")
 		}
 		date, _ := cmd.Flags().GetString("date")
 		status, _ := cmd.Flags().GetString("kanban-status")
 		summary, _ := cmd.Flags().GetString("summary")
-		service.EditItem(args[0], date, status, summary)
+		return service.EditItem(args[0], date, status, summary)
 	},
 }
 

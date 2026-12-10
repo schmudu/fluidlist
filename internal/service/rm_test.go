@@ -10,11 +10,13 @@ import (
 
 func TestRemoveItemsRemovesItemFromCurrentList(t *testing.T) {
 	listPath := setUpWorkspace(t)
-	AddItem("keep", "2026-11-01", "")
-	AddItem("remove", "2026-12-01", "")
+	must(t, AddItem("keep", "2026-11-01", ""))
+	must(t, AddItem("remove", "2026-12-01", ""))
 	hashes := readList(t, listPath)
 
-	RemoveItems(listPath, []string{hashes[1][:10]})
+	if err := RemoveItems(listPath, []string{hashes[1][:10]}); err != nil {
+		t.Fatalf("RemoveItems() returned error: %v", err)
+	}
 
 	if after := readList(t, listPath); !slices.Equal(after, hashes[:1]) {
 		t.Errorf("list after rm = %v, want %v", after, hashes[:1])
@@ -26,16 +28,18 @@ func TestRemoveItemsRemovesItemFromCurrentList(t *testing.T) {
 
 func TestRemoveItemsSkipsItemFromAnotherList(t *testing.T) {
 	defaultListPath := setUpWorkspace(t)
-	AddItem("default item", "2026-12-01", "")
+	must(t, AddItem("default item", "2026-12-01", ""))
 	defaultHashes := readList(t, defaultListPath)
-	AddList("other")
-	UseList("other")
+	must(t, AddList("other"))
+	must(t, UseList("other"))
 	otherListPath, err := GetCurrentListPath()
 	if err != nil {
 		t.Fatalf("GetCurrentListPath() returned error: %v", err)
 	}
 
-	RemoveItems(otherListPath, []string{defaultHashes[0][:10]})
+	if err := RemoveItems(otherListPath, []string{defaultHashes[0][:10]}); err == nil {
+		t.Errorf("RemoveItems() of an item in another list returned no error")
+	}
 
 	if !common.FileExists(buildItemPath(defaultHashes[0])) {
 		t.Errorf("rm in list 'other' deleted the item file of an item in list 'default'")
@@ -78,7 +82,9 @@ func TestRemoveItemsIgnoresPathLikeHash(t *testing.T) {
 		t.Fatalf("writing list: %v", err)
 	}
 
-	RemoveItems(listPath, []string{"..//context"})
+	if err := RemoveItems(listPath, []string{"..//context"}); err == nil {
+		t.Errorf("RemoveItems() with a path-like hash returned no error")
+	}
 
 	if !common.FileExists(contextPath) {
 		t.Errorf("rm with a path-like hash deleted %s", contextPath)
@@ -87,7 +93,7 @@ func TestRemoveItemsIgnoresPathLikeHash(t *testing.T) {
 
 func TestGetFullHashAcceptsMinimumLength(t *testing.T) {
 	listPath := setUpWorkspace(t)
-	AddItem("only item", "2026-12-01", "")
+	must(t, AddItem("only item", "2026-12-01", ""))
 	hash := readList(t, listPath)[0]
 
 	got, err := getFullHash(hash[:HashMinLength])
@@ -104,7 +110,7 @@ func TestRemoveItemsKeepsItemListedWhenFileCannotBeDeleted(t *testing.T) {
 		t.Skip("root can delete files in read-only directories")
 	}
 	listPath := setUpWorkspace(t)
-	AddItem("stuck", "2026-12-01", "")
+	must(t, AddItem("stuck", "2026-12-01", ""))
 	hashes := readList(t, listPath)
 	itemDir := GetItemsPath() + "/" + hashes[0][:HashMinLength]
 	if err := os.Chmod(itemDir, 0555); err != nil {
@@ -112,9 +118,27 @@ func TestRemoveItemsKeepsItemListedWhenFileCannotBeDeleted(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Chmod(itemDir, 0755) })
 
-	RemoveItems(listPath, []string{hashes[0][:10]})
+	if err := RemoveItems(listPath, []string{hashes[0][:10]}); err == nil {
+		t.Errorf("RemoveItems() of an undeletable item returned no error")
+	}
 
 	if after := readList(t, listPath); !slices.Equal(after, hashes) {
 		t.Errorf("list after failed rm = %v, want %v", after, hashes)
+	}
+}
+
+func TestRemoveItemsPartialFailureRemovesValidItems(t *testing.T) {
+	listPath := setUpWorkspace(t)
+	must(t, AddItem("keep", "2026-11-01", ""))
+	must(t, AddItem("remove", "2026-12-01", ""))
+	hashes := readList(t, listPath)
+
+	err := RemoveItems(listPath, []string{hashes[1][:10], "ffffffffff"})
+
+	if err == nil {
+		t.Errorf("RemoveItems() with one unknown hash returned no error")
+	}
+	if after := readList(t, listPath); !slices.Equal(after, hashes[:1]) {
+		t.Errorf("list after partial rm = %v, want %v", after, hashes[:1])
 	}
 }

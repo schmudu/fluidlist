@@ -14,20 +14,22 @@ import (
 func setUpListToDelete(t *testing.T) (string, []string) {
 	t.Helper()
 	setUpWorkspace(t)
-	AddList("old")
-	UseList("old")
-	AddItem("first", "2026-11-01", "")
-	AddItem("second", "2026-12-01", "")
+	must(t, AddList("old"))
+	must(t, UseList("old"))
+	must(t, AddItem("first", "2026-11-01", ""))
+	must(t, AddItem("second", "2026-12-01", ""))
 	listPath := buildListPath("old")
 	hashes := readList(t, listPath)
-	UseList("default")
+	must(t, UseList("default"))
 	return listPath, hashes
 }
 
 func TestDeleteListRemovesListAndItems(t *testing.T) {
 	listPath, hashes := setUpListToDelete(t)
 
-	DeleteList("old")
+	if err := DeleteList("old"); err != nil {
+		t.Fatalf("DeleteList() returned error: %v", err)
+	}
 
 	if common.FileExists(listPath) {
 		t.Errorf("list file still exists after delete")
@@ -45,7 +47,9 @@ func TestDeleteListToleratesMissingItemFile(t *testing.T) {
 		t.Fatalf("removing item file: %v", err)
 	}
 
-	DeleteList("old")
+	if err := DeleteList("old"); err != nil {
+		t.Fatalf("DeleteList() returned error: %v", err)
+	}
 
 	if common.FileExists(listPath) {
 		t.Errorf("list file still exists after delete with an already-missing item")
@@ -63,7 +67,9 @@ func TestDeleteListKeepsListWhenItemCannotBeDeleted(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Chmod(itemDir, 0755) })
 
-	DeleteList("old")
+	if err := DeleteList("old"); err == nil {
+		t.Errorf("DeleteList() with an undeletable item returned no error")
+	}
 
 	if !common.FileExists(listPath) {
 		t.Fatalf("list file was deleted even though one of its items could not be")
@@ -79,40 +85,56 @@ func TestDeleteListKeepsListWhenItemCannotBeDeleted(t *testing.T) {
 
 func TestPrintListsShowsListsWhenContextIsBad(t *testing.T) {
 	setUpWorkspace(t)
-	AddList("work")
+	must(t, AddList("work"))
 	if err := os.WriteFile(GetWorkspaceDir()+"/"+ContextFile, nil, 0644); err != nil {
 		t.Fatalf("emptying context file: %v", err)
 	}
 
-	output := captureStdout(t, PrintLists)
+	var err error
+	stdout, stderr := captureOutput(t, func() { err = PrintLists() })
 
-	for _, want := range []string{"WARNING:", "  default\n", "  work\n"} {
-		if !strings.Contains(output, want) {
-			t.Errorf("PrintLists() output missing %q:\n%s", want, output)
+	if err != nil {
+		t.Errorf("PrintLists() returned error: %v", err)
+	}
+	if !strings.Contains(stderr, "WARNING:") {
+		t.Errorf("PrintLists() stderr missing warning:\n%s", stderr)
+	}
+	for _, want := range []string{"  default\n", "  work\n"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("PrintLists() stdout missing %q:\n%s", want, stdout)
 		}
 	}
-	if strings.Contains(output, "* ") {
-		t.Errorf("PrintLists() marked a list as current despite a bad context:\n%s", output)
+	if strings.Contains(stdout, "* ") {
+		t.Errorf("PrintLists() marked a list as current despite a bad context:\n%s", stdout)
 	}
 }
 
-// captureStdout runs fn and returns what it printed to stdout.
-func captureStdout(t *testing.T, fn func()) string {
+// captureOutput runs fn and returns what it printed to stdout and stderr.
+func captureOutput(t *testing.T, fn func()) (string, string) {
 	t.Helper()
-	reader, writer, err := os.Pipe()
+	stdoutReader, stdoutWriter, err := os.Pipe()
 	if err != nil {
 		t.Fatalf("creating pipe: %v", err)
 	}
-	original := os.Stdout
-	os.Stdout = writer
-	defer func() { os.Stdout = original }()
+	stderrReader, stderrWriter, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("creating pipe: %v", err)
+	}
+	originalStdout, originalStderr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = stdoutWriter, stderrWriter
+	defer func() { os.Stdout, os.Stderr = originalStdout, originalStderr }()
 
 	fn()
 
-	writer.Close()
-	output, err := io.ReadAll(reader)
+	stdoutWriter.Close()
+	stderrWriter.Close()
+	stdout, err := io.ReadAll(stdoutReader)
 	if err != nil {
-		t.Fatalf("reading captured output: %v", err)
+		t.Fatalf("reading captured stdout: %v", err)
 	}
-	return string(output)
+	stderr, err := io.ReadAll(stderrReader)
+	if err != nil {
+		t.Fatalf("reading captured stderr: %v", err)
+	}
+	return string(stdout), string(stderr)
 }
