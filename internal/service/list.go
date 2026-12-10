@@ -99,11 +99,16 @@ func DeleteList(listName string) {
 			itemsToDelete[hash] = true
 		}
 	}
-	deleteItemsFromList(buildListPath(listName), itemsToDelete)
+	// Keep the list file if its items could not all be deleted, so the items left
+	// in it are still reachable and the delete can be retried.
+	if err := deleteItemsFromList(buildListPath(listName), itemsToDelete); err != nil {
+		fmt.Printf("ERROR: Unable to delete list '%s'. %s\n", listName, err)
+		return
+	}
 
 	// delete list file
-	err = common.RemoveFile(buildListPath(listName))
-	if err != nil {
+	if err := common.RemoveFile(buildListPath(listName)); err != nil {
+		fmt.Printf("ERROR: Deleted the items in list '%s' but unable to delete the list itself. %s\n", listName, err)
 		return
 	}
 	fmt.Printf("INFO: List '%s' deleted.\n", listName)

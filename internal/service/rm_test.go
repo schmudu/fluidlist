@@ -98,3 +98,23 @@ func TestGetFullHashAcceptsMinimumLength(t *testing.T) {
 		t.Errorf("getFullHash(%q) = %s, want %s", hash[:HashMinLength], got, hash)
 	}
 }
+
+func TestRemoveItemsKeepsItemListedWhenFileCannotBeDeleted(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can delete files in read-only directories")
+	}
+	listPath := setUpWorkspace(t)
+	AddItem("stuck", "2026-12-01", "")
+	hashes := readList(t, listPath)
+	itemDir := GetItemsPath() + "/" + hashes[0][:HashMinLength]
+	if err := os.Chmod(itemDir, 0555); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	t.Cleanup(func() { os.Chmod(itemDir, 0755) })
+
+	RemoveItems(listPath, []string{hashes[0][:10]})
+
+	if after := readList(t, listPath); !slices.Equal(after, hashes) {
+		t.Errorf("list after failed rm = %v, want %v", after, hashes)
+	}
+}

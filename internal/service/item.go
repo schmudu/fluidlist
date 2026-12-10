@@ -255,25 +255,33 @@ func RemoveItems(listPath string, hashes []string) {
 	}
 
 	validItems := getValidItems(hashes, listHashes)
-	deleteItemsFromList(listPath, validItems)
+	if err := deleteItemsFromList(listPath, validItems); err != nil {
+		fmt.Printf("ERROR: %s\n", err)
+	}
 }
 
 // deleteItemsFromList deletes the specified hashes from listPath and removes their item files and empty directories.
-func deleteItemsFromList(listPath string, hashes map[string]bool) {
-	err := common.DeleteHashesInFile(listPath, hashes)
-	if err != nil {
-		fmt.Printf("Error deleting hashes: %s\n", err.Error())
-		return
-	}
-
-	// delete files
+func deleteItemsFromList(listPath string, hashes map[string]bool) error {
+	// Delete item files first and only drop the hashes that were deleted from the
+	// list, so an item whose file could not be deleted stays listed.
+	// An already-missing item file counts as deleted.
+	var errs []error
+	deleted := make(map[string]bool, len(hashes))
 	for hash := range hashes {
-		common.RemoveFile(buildItemPath(hash))
+		if err := common.RemoveFile(buildItemPath(hash)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("unable to delete item %s: %w", hash, err))
+			continue
+		}
+		deleted[hash] = true
 
 		// delete dir if empty
 		deleteIfEmpty(filepath.Dir(buildItemPath(hash)))
 	}
 
+	if err := common.DeleteHashesInFile(listPath, deleted); err != nil {
+		errs = append(errs, fmt.Errorf("unable to remove items from list: %w", err))
+	}
+	return errors.Join(errs...)
 }
 
 // deleteIfEmpty removes dirPath if it exists and is empty.

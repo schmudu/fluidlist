@@ -131,12 +131,7 @@ func FolderExists(path string) bool {
 
 // RemoveFile deletes the file at path and returns any error encountered.
 func RemoveFile(path string) error {
-	err := os.Remove(path)
-	if err != nil {
-		fmt.Println("Error deleting file:", err)
-		return err
-	}
-	return nil
+	return os.Remove(path)
 }
 
 // DeleteHashesInFile removes any lines from filePath that match a key in hashes.
