@@ -20,6 +20,9 @@ Example usage: fl edit abc123 -d 2025-11-01`,
 		if len(args) == 0 {
 			return errors.New("Must provide hash with edit command.  Example usage: `fl edit <hash> -d 2026-01-07`.")
 		}
+		if err := service.ValidateWorkspace(); err != nil {
+			return err
+		}
 		date, _ := cmd.Flags().GetString("date")
 		status, _ := cmd.Flags().GetString("kanban-status")
 		summary, _ := cmd.Flags().GetString("summary")

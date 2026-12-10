@@ -17,6 +17,9 @@ var lsCmd = &cobra.Command{
 	Long: `This command lists items in current context along with their hashes and dates.
 Example usage: fl ls --all --output yaml`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := service.ValidateWorkspace(); err != nil {
+			return err
+		}
 		// these flags are all registered below, so lookups cannot fail
 		date, _ := cmd.Flags().GetBool("date")
 		kanbanStatus, _ := cmd.Flags().GetBool("kanban-status")

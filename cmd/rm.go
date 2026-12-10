@@ -21,6 +21,9 @@ Example usage: fl rm abc123`,
 		if len(args) == 0 {
 			return errors.New("Must provide at least one hash with rm command.  Example usage: `fl rm <hash> [<hash>...]`.")
 		}
+		if err := service.ValidateWorkspace(); err != nil {
+			return err
+		}
 		listPath, err := service.GetCurrentListPath()
 		if err != nil {
 			return fmt.Errorf("Unable to find current list. %s", err.Error())

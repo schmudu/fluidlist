@@ -1,7 +1,9 @@
 package service
 
 import (
+	"errors"
 	"fmt"
+	"os"
 
 	"github.com/schmudu/fluidlist/internal/common"
 )
@@ -14,7 +16,9 @@ const (
 func GetContext() (string, error) {
 	workspaceDir := GetWorkspaceDir()
 	content, error := common.ReadFile(workspaceDir + "/" + ContextFile)
-	if error != nil {
+	if errors.Is(error, os.ErrNotExist) {
+		return "", fmt.Errorf("the current list is not set because the context file is missing.  Run 'fl init' to create it")
+	} else if error != nil {
 		return "", error
 	}
 	if len(content) == 0 || content[0] == "" {

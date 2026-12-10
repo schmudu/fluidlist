@@ -2,6 +2,7 @@ package service
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -29,6 +30,18 @@ func TestGetContextRejectsBadContextFile(t *testing.T) {
 				t.Errorf("GetCurrentListPath() returned no error for context %q", tt.content)
 			}
 		})
+	}
+}
+
+func TestGetContextMissingFileSuggestsInit(t *testing.T) {
+	setUpWorkspace(t)
+	if err := os.Remove(GetWorkspaceDir() + "/" + ContextFile); err != nil {
+		t.Fatalf("removing context file: %v", err)
+	}
+
+	_, err := GetContext()
+	if err == nil || !strings.Contains(err.Error(), "fl init") {
+		t.Errorf("GetContext() error = %v, want one mentioning 'fl init'", err)
 	}
 }
 

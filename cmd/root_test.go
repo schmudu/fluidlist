@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -71,9 +72,13 @@ func TestCommandsReturnErrorsOnFailure(t *testing.T) {
 func TestCommandsFailWithoutWorkspace(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
-	for _, args := range [][]string{{"add", "-s", "task"}, {"ls"}, {"list"}, {"rm", "abcd"}} {
-		if err := runFl(t, args...); err == nil {
+	commands := [][]string{{"add", "-s", "task"}, {"ls"}, {"list"}, {"rm", "abcd"}, {"edit", "abcd", "-k", "done"}}
+	for _, args := range commands {
+		err := runFl(t, args...)
+		if err == nil {
 			t.Errorf("fl %v without a workspace returned no error", args)
+		} else if !strings.Contains(err.Error(), "fl init") {
+			t.Errorf("fl %v without a workspace: error %q does not mention 'fl init'", args, err)
 		}
 	}
 }
