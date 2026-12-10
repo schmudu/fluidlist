@@ -1,8 +1,10 @@
 package service
 
 import (
+	"io"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/schmudu/fluidlist/internal/common"
@@ -73,4 +75,44 @@ func TestDeleteListKeepsListWhenItemCannotBeDeleted(t *testing.T) {
 	if after := readList(t, listPath); !slices.Equal(after, hashes[:1]) {
 		t.Errorf("list after failed delete = %v, want %v", after, hashes[:1])
 	}
+}
+
+func TestPrintListsShowsListsWhenContextIsBad(t *testing.T) {
+	setUpWorkspace(t)
+	AddList("work")
+	if err := os.WriteFile(GetWorkspaceDir()+"/"+ContextFile, nil, 0644); err != nil {
+		t.Fatalf("emptying context file: %v", err)
+	}
+
+	output := captureStdout(t, PrintLists)
+
+	for _, want := range []string{"WARNING:", "  default\n", "  work\n"} {
+		if !strings.Contains(output, want) {
+			t.Errorf("PrintLists() output missing %q:\n%s", want, output)
+		}
+	}
+	if strings.Contains(output, "* ") {
+		t.Errorf("PrintLists() marked a list as current despite a bad context:\n%s", output)
+	}
+}
+
+// captureStdout runs fn and returns what it printed to stdout.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("creating pipe: %v", err)
+	}
+	original := os.Stdout
+	os.Stdout = writer
+	defer func() { os.Stdout = original }()
+
+	fn()
+
+	writer.Close()
+	output, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatalf("reading captured output: %v", err)
+	}
+	return string(output)
 }

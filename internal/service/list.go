@@ -16,10 +16,11 @@ var listNameRegex = regexp.MustCompile(ListNamePattern)
 
 // PrintLists prints every available list, marking the list in the current context with an asterisk.
 func PrintLists() {
+	// Still show the lists when the context is unreadable: the names are what the
+	// user needs to fix it with 'fl list use <name>'. No list is marked current.
 	currentList, err := GetContext()
 	if err != nil {
-		fmt.Printf("ERROR: Unable to read context file. %s\n", err.Error())
-		return
+		fmt.Printf("WARNING: Unable to read the current list. %s\n", err.Error())
 	}
 
 	listNames, err := getListNames()
