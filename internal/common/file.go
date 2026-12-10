@@ -24,7 +24,9 @@ func WriteFileBytes(path string, content []byte) error {
 // FileExists reports whether path exists and is a regular file rather than a directory.
 func FileExists(path string) bool {
 	info, err := os.Stat(path)
-	if errors.Is(err, os.ErrNotExist) {
+	if err != nil {
+		// Covers errors other than "not exist" too, such as permission denied,
+		// where info is nil.
 		return false
 	}
 	return !info.IsDir()
