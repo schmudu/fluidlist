@@ -4,7 +4,7 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
-	"fmt"
+	"errors"
 
 	"github.com/schmudu/fluidlist/internal/service"
 	"github.com/spf13/cobra"
@@ -16,13 +16,14 @@ var listUseCmd = &cobra.Command{
 	Short: "Switch list",
 	Long: `Switch the list currently in use.
 Example usage: fl list use work`,
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) != 1 {
-			fmt.Println("ERROR: Must provide a single list name with list use command.  Example usage: `fl list use <name>`.")
-			return
+			return errors.New("Must provide a single list name with list use command.  Example usage: `fl list use <name>`.")
 		}
-		service.ValidateWorkspace()
-		service.UseList(args[0])
+		if err := service.ValidateWorkspace(); err != nil {
+			return err
+		}
+		return service.UseList(args[0])
 	},
 }
 

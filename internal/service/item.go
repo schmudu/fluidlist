@@ -1,11 +1,15 @@
 package service
 
 import (
+	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"sort"
 	strconv2 "strconv"
 	"strings"
 	"syscall"
@@ -30,33 +34,41 @@ const (
 	Yaml                  = "yaml"
 )
 
+var hashPattern = regexp.MustCompile("^[0-9a-f]+$")
+
 // EditItem validates the target hash and new field values, then updates the matching item.
-func EditItem(hash string, newDate string, newStatus string, newSummary string) {
-	if len(hash) < HashMinLength {
-		fmt.Println("Unable to find item using hash. Verify hash and try again.  Example usage: `fl edit <hash> -d 2026-01-007`.")
-		return
+func EditItem(hash string, newDate string, newStatus string, newSummary string) error {
+	fullHash, err := getFullHash(hash)
+	if err != nil {
+		return err
 	}
 
-	fullHash, err := getFullHashFromPartial(hash)
-
+	// The hash lookup searches every list, so only allow items in the current list;
+	// otherwise a date edit would insert the item into this list as well.
+	listPath, err := GetCurrentListPath()
 	if err != nil {
-		fmt.Printf("ERROR: Unable to find file with hash %s. %s\n", hash, err.Error())
-		return
+		return fmt.Errorf("Unable to find current list. %s", err.Error())
+	}
+	inList, err := listContainsHash(listPath, fullHash)
+	if err != nil {
+		return fmt.Errorf("Unable to read current list. %s", err.Error())
+	}
+	if !inList {
+		return fmt.Errorf("Item %s is not in the current list.", hash)
 	}
 
 	errList, parsedDate, parsedStatus, parsedSummary := validateItemAttributes(newDate, newStatus, newSummary)
 
 	if len(errList) != 0 {
-		fmt.Printf("ERROR: Unable to edit item hash %s. Due to the following errors:\n", hash)
+		message := fmt.Sprintf("Unable to edit item hash %s. Due to the following errors:", hash)
 		for _, err := range errList {
-			fmt.Printf("- %s\n", err)
+			message += fmt.Sprintf("\n- %s", err)
 		}
-		fmt.Println()
-		return
+		return errors.New(message)
 	}
 	err = editItem(fullHash, parsedDate, parsedStatus, parsedSummary)
 	if err != nil {
-		fmt.Printf("ERROR: Unable to edit item %s. %s\n", hash, err.Error())
+		return fmt.Errorf("Unable to edit item %s. %s", hash, err.Error())
 	}
 
 	if newDate != "" {
@@ -65,17 +77,25 @@ func EditItem(hash string, newDate string, newStatus string, newSummary string) 
 		}
 
 		// step 1 - remove hash from current list
-		listPath, err := GetCurrentListPath()
-		if err != nil {
-			fmt.Printf("ERROR: Unable to find file %s. %s\n", listPath, err.Error())
-			return
+		if err := common.DeleteHashesInFile(listPath, hashesToDelete); err != nil {
+			return fmt.Errorf("Item %s was updated but could not be moved to its new date in the list. %s", hash, err.Error())
 		}
-		common.DeleteHashesInFile(listPath, hashesToDelete)
 
 		// step 2 - insert hash into file
-		err = insertIntoFile(listPath, fullHash, parsedDate)
-		//func insertIntoFile(path string, checksum string, itemDate time.Time) error {
+		if err := insertIntoFile(listPath, fullHash, parsedDate); err != nil {
+			return fmt.Errorf("Item %s was removed from the list but could not be re-inserted. Its full hash is %s. %s", hash, fullHash, err.Error())
+		}
 	}
+	return nil
+}
+
+// listContainsHash reports whether the list file at listPath contains hash.
+func listContainsHash(listPath string, hash string) (bool, error) {
+	lines, err := common.ReadFile(listPath)
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(lines, hash), nil
 }
 
 func validateItemAttributes(newDate string, newStatus string, newSummary string) ([]error, time.Time, Status, string) {
@@ -142,8 +162,7 @@ func editItem(hash string, newDate time.Time, newStatus Status, newSummary strin
 	} else {
 		newContent += currentItem.summary
 	}
-	common.WriteFileBytes(folderPath+"/"+file, []byte(newContent))
-	return nil
+	return common.WriteFileBytes(folderPath+"/"+file, []byte(newContent))
 }
 
 // getFullHashFromPartial resolves a partial item hash prefix to its full checksum.
@@ -156,31 +175,44 @@ func getFullHashFromPartial(shortHash string) (string, error) {
 
 // getFullHash validates hash and resolves a full or partial hash to an existing full item hash.
 func getFullHash(hash string) (string, error) {
-	var ok bool
-	var err error
-	var fullHash string
-	if len(hash) <= HashMinLength || len(hash) > HashFullLength {
-		return "", fmt.Errorf("Invalid hash %s.  Hash must be at least greater than %d and less than %d\n", hash, HashMinLength, HashFullLength)
-	} else if len(hash) == HashFullLength {
+	if err := validateHash(hash); err != nil {
+		return "", err
+	}
+	if len(hash) == HashFullLength {
 		// verify file exists
-		path := buildItemPath(hash)
-		ok = common.FileExists(path)
-		if !ok {
-			return "", fmt.Errorf("Invalid hash %s.  No matching file could be found.\n", hash)
+		if !common.FileExists(buildItemPath(hash)) {
+			return "", fmt.Errorf("Invalid hash %s.  No matching item could be found.", hash)
 		}
 		return hash, nil
-	} else {
-		fullHash, err = getFullHashFromPartial(hash)
-		if err != nil {
-			return "", fmt.Errorf("Invalid hash %s.  No matching file could be found.\n", hash)
-		}
-		return fullHash, nil
 	}
+	fullHash, err := getFullHashFromPartial(hash)
+	if errors.Is(err, os.ErrNotExist) {
+		// no item folder for this prefix
+		return "", fmt.Errorf("Invalid hash %s.  No matching item could be found.", hash)
+	} else if err != nil {
+		return "", fmt.Errorf("Invalid hash %s.  %s.", hash, err)
+	}
+	return fullHash, nil
 }
 
-// getValidItems resolves each hash in hashes and returns a set of existing full item hashes.
-func getValidItems(hashes []string) map[string]bool {
+// validateHash checks that hash is a full or partial item hash: lowercase hex and
+// between HashMinLength and HashFullLength characters. Hashes are turned into file
+// paths, so this also keeps input such as "../x" away from the filesystem.
+func validateHash(hash string) error {
+	if len(hash) < HashMinLength || len(hash) > HashFullLength {
+		return fmt.Errorf("Invalid hash %s.  Hash must be between %d and %d characters.", hash, HashMinLength, HashFullLength)
+	}
+	if !hashPattern.MatchString(hash) {
+		return fmt.Errorf("Invalid hash %s.  Hash may only contain the characters 0-9 and a-f.", hash)
+	}
+	return nil
+}
+
+// getValidItems resolves each hash in hashes and returns the set of full hashes that exist and are in listHashes.
+// Skipped hashes are reported on stderr and counted in the second return value.
+func getValidItems(hashes []string, listHashes map[string]bool) (map[string]bool, int) {
 	validItems := make(map[string]bool)
+	skipped := 0
 	var err error
 	var fullHash string
 
@@ -189,38 +221,69 @@ func getValidItems(hashes []string) map[string]bool {
 		fullHash, err = getFullHash(hash)
 
 		if err != nil {
-			fmt.Printf("Item with checksum %s does not exist.  Skipping item.\n", hash)
+			fmt.Fprintf(os.Stderr, "%s  Skipping item.\n", err)
+			skipped++
+			continue
+		}
+
+		// The hash lookup searches every list, so only allow items in this list;
+		// otherwise rm would delete an item another list still points to.
+		if !listHashes[fullHash] {
+			fmt.Fprintf(os.Stderr, "Item with checksum %s is not in the current list.  Skipping item.\n", hash)
+			skipped++
 			continue
 		}
 
 		validItems[fullHash] = true
 	}
 
-	return validItems
+	return validItems, skipped
 }
 
 // RemoveItems removes all valid items matching hashes from listPath and deletes their files.
-func RemoveItems(listPath string, hashes []string) {
-	validItems := getValidItems(hashes)
-	deleteItemsFromList(listPath, validItems)
+// It returns an error if any hash was skipped, after removing the others.
+func RemoveItems(listPath string, hashes []string) error {
+	listLines, err := common.ReadFile(listPath)
+	if err != nil {
+		return fmt.Errorf("Unable to read current list. %s", err)
+	}
+	listHashes := make(map[string]bool, len(listLines))
+	for _, line := range listLines {
+		listHashes[line] = true
+	}
+
+	validItems, skipped := getValidItems(hashes, listHashes)
+	if err := deleteItemsFromList(listPath, validItems); err != nil {
+		return err
+	}
+	if skipped > 0 {
+		return fmt.Errorf("%d of %d items could not be removed", skipped, len(hashes))
+	}
+	return nil
 }
 
 // deleteItemsFromList deletes the specified hashes from listPath and removes their item files and empty directories.
-func deleteItemsFromList(listPath string, hashes map[string]bool) {
-	err := common.DeleteHashesInFile(listPath, hashes)
-	if err != nil {
-		fmt.Printf("Error deleting hashes: %s\n", err.Error())
-		return
-	}
-
-	// delete files
+func deleteItemsFromList(listPath string, hashes map[string]bool) error {
+	// Delete item files first and only drop the hashes that were deleted from the
+	// list, so an item whose file could not be deleted stays listed.
+	// An already-missing item file counts as deleted.
+	var errs []error
+	deleted := make(map[string]bool, len(hashes))
 	for hash := range hashes {
-		common.RemoveFile(buildItemPath(hash))
+		if err := common.RemoveFile(buildItemPath(hash)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("unable to delete item %s: %w", hash, err))
+			continue
+		}
+		deleted[hash] = true
 
 		// delete dir if empty
 		deleteIfEmpty(filepath.Dir(buildItemPath(hash)))
 	}
 
+	if err := common.DeleteHashesInFile(listPath, deleted); err != nil {
+		errs = append(errs, fmt.Errorf("unable to remove items from list: %w", err))
+	}
+	return errors.Join(errs...)
 }
 
 // deleteIfEmpty removes dirPath if it exists and is empty.
@@ -236,53 +299,72 @@ func deleteIfEmpty(dirPath string) error {
 	return nil
 }
 
-// AddItem creates a new item with the given summary and date and adds it to the current list.
-func AddItem(summary string, date string) {
-	checksum := common.GetChecksum([]byte(common.CurrentTimeEpoch()))
+// AddItem creates a new item with the given summary, date, and kanban status and adds it to the current list.
+// An empty kanbanStatus falls back to the default status.
+func AddItem(summary string, date string, kanbanStatus string) error {
+	checksum, err := newItemHash()
+	if err != nil {
+		return fmt.Errorf("Unable to generate item hash due to error: %s", err)
+	}
 	folder, file := getItemPath(checksum)
 
 	// parse time
 	itemDate, err := common.ParseTime(date)
 	if err != nil {
-		fmt.Printf("ERROR: Unable to insert item due to error: %s\n", err)
-		return
+		return fmt.Errorf("Unable to insert item due to error: %s", err)
+	}
+
+	if _, err := ParseSummary(summary); err != nil {
+		return fmt.Errorf("Unable to insert item due to error: %s", err)
+	}
+
+	status, err := parseStatusOrDefault(kanbanStatus)
+	if err != nil {
+		return fmt.Errorf("Unable to insert item due to error: %s", err)
 	}
 
 	// get path to list
 	listPath, err := GetCurrentListPath()
 	if err != nil {
-		fmt.Printf("ERROR: Unable to find current list. %s\n", err.Error())
-		return
+		return fmt.Errorf("Unable to find current list. %s", err.Error())
 	}
-
-	// completion
-	status := getDefaultStatus()
 
 	folderPath := GetItemsPath() + "/" + folder
-	common.CreateFolder(folderPath)
+	if err := common.CreateFolder(folderPath); err != nil && !errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("Unable to create item folder. %s", err)
+	}
 
 	// write file
-	common.WriteFileBytes(folderPath+"/"+file, append([]byte(itemDate.Format(time.DateOnly)+ItemsDelimiter+status.Status()+ItemsDelimiter), []byte(summary)...))
-
-	if common.TimeIsInThePast(itemDate) {
-		insertIntoFile(listPath, checksum, itemDate)
-	} else {
-		common.AppendToFile(listPath, checksum)
+	content := append([]byte(itemDate.Format(time.DateOnly)+ItemsDelimiter+status.Status()+ItemsDelimiter), []byte(summary)...)
+	if err := common.WriteFileBytes(folderPath+"/"+file, content); err != nil {
+		return fmt.Errorf("Unable to save item. %s", err)
 	}
+
+	if err := insertIntoFile(listPath, checksum, itemDate); err != nil {
+		return fmt.Errorf("Item was saved but could not be added to the current list. Its full hash is %s. %s", checksum, err)
+	}
+	return nil
+}
+
+// newItemHash returns a unique hash for a new item. It hashes random bytes
+// rather than the current time, which collided for items added in the same second.
+func newItemHash() (string, error) {
+	seed := make([]byte, 32)
+	if _, err := rand.Read(seed); err != nil {
+		return "", err
+	}
+	return common.GetChecksum(seed), nil
 }
 
 // insertIntoFile inserts checksum into the list file at path in chronological order by itemDate.
 func insertIntoFile(path string, checksum string, itemDate time.Time) error {
-	var insertIndex int
 	checksumList, err := common.ReadFile(path)
 	if err != nil {
 		return err
 	}
 
-	insertIndex, err = findItemIndex(itemDate, checksumList, 0, len(checksumList)-1)
-	insertLine(path, insertIndex, checksum)
-
-	return nil
+	insertIndex := findItemIndex(itemDate, checksumList, getItemDateFromHash)
+	return insertLine(path, insertIndex, checksum)
 }
 
 // insertLine inserts text at a 0-based line index.
@@ -305,30 +387,22 @@ func insertLine(filePath string, lineIndex int, newLine string) error {
 	return os.WriteFile(filePath, []byte(output), 0644)
 }
 
-// findItemIndex uses binary search to find the chronological insertion index for itemDate in checksumList.
-func findItemIndex(itemDate time.Time, checksumList []string, startIndex int, endIndex int) (int, error) {
-	// uses binary insertion algorithm to find index to insert item
-	// the insertion index is based on the item creation date
-	// if checksumList is empty, then return first spot
-	if len(checksumList) == 0 {
-		return 0, nil
-	}
+// findItemIndex returns the index at which an item dated itemDate should be inserted
+// into checksumList to keep it in chronological order. The new item goes after every
+// item on the same day, so same-day items stay in the order they were added.
+// dateOf looks up the date of the item with the given hash.
+func findItemIndex(itemDate time.Time, checksumList []string, dateOf func(string) time.Time) int {
+	// Stored dates have no time of day and parse as midnight UTC, so compare by day only.
+	itemDay := truncateToDay(itemDate)
+	return sort.Search(len(checksumList), func(i int) bool {
+		return dateOf(checksumList[i]).After(itemDay)
+	})
+}
 
-	nextPotentialIndexMatch := (startIndex + endIndex) / 2
-
-	nextPotentialDate := getItemDateFromHash(checksumList[nextPotentialIndexMatch])
-	if nextPotentialIndexMatch == startIndex {
-		if itemDate.After(nextPotentialDate) {
-			return startIndex + 1, nil
-		}
-
-		return startIndex, nil
-	} else if itemDate.After(nextPotentialDate) {
-		// if potential index matches start index, then return
-		return findItemIndex(itemDate, checksumList, nextPotentialIndexMatch, endIndex)
-	}
-
-	return findItemIndex(itemDate, checksumList, startIndex, nextPotentialIndexMatch)
+// truncateToDay returns date's calendar day in the same form stored item dates are parsed into.
+func truncateToDay(date time.Time) time.Time {
+	day, _ := time.Parse(time.DateOnly, date.Format(time.DateOnly))
+	return day
 }
 
 // getItemDateFromHash loads the item identified by hash and returns its date.
@@ -338,13 +412,12 @@ func getItemDateFromHash(hash string) time.Time {
 }
 
 // ListItems prints the items in the current context list using the specified formatting flags.
-func ListItems(flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
+func ListItems(flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagOutput string, flagSimple bool) error {
 	listName, err := GetContext()
 	if err != nil {
-		fmt.Printf("Error getting context file: %s\n", err.Error())
-		return
+		return fmt.Errorf("Unable to find current list. %s", err)
 	}
-	printItems(listName, flagAll, flagDate, flagOutput, flagSimple)
+	return printItems(listName, flagAll, flagDate, flagKanbanStatus, flagFullHash, flagOutput, flagSimple)
 }
 
 // getItemHashes reads and returns all item hashes stored in listName.
@@ -353,84 +426,128 @@ func getItemHashes(listName string) ([]string, error) {
 }
 
 // printItems loads item hashes for listName and prints them using the requested formatting options.
-func printItems(listName string, flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
+func printItems(listName string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagOutput string, flagSimple bool) error {
 	hashes, err := getItemHashes(listName)
 	if err != nil {
-		return
+		return fmt.Errorf("Unable to read list '%s'. %s", listName, err)
 	}
-	printItemObjects(hashes, flagAll, flagDate, flagOutput, flagSimple)
+	return printItemObjects(hashes, flagAll, flagDate, flagKanbanStatus, flagFullHash, flagOutput, flagSimple)
 }
 
 // printItemObjects dispatches item output formatting to JSON, YAML, or terminal output.
-func printItemObjects(hashes []string, flagAll bool, flagDate bool, flagOutput string, flagSimple bool) {
+func printItemObjects(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagOutput string, flagSimple bool) error {
 	if flagOutput == Json {
-		printFormatJson(hashes, flagAll, flagDate, flagSimple)
+		return printFormatJson(hashes, flagAll, flagDate, flagKanbanStatus, flagSimple)
 	} else if flagOutput == Yaml {
-		printFormatYaml(hashes, flagAll, flagDate, flagSimple)
-	} else {
-		printFormatTerminal(hashes, flagAll, flagDate, flagSimple)
+		return printFormatYaml(hashes, flagAll, flagDate, flagKanbanStatus, flagFullHash, flagSimple)
 	}
+	printFormatTerminal(hashes, flagAll, flagDate, flagKanbanStatus, flagFullHash, flagSimple)
+	return nil
 }
 
 // printFormatJson prints the items corresponding to hashes in JSON format.
-func printFormatJson(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
-	fmt.Printf("{\"items\": [\n")
-	for i, hash := range slices.Backward(hashes) {
-		if hash != "" {
-			item, _ := getItemObject(hash)
+func printFormatJson(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagSimple bool) error {
+	items := loadListItems(hashes)
 
-			fmt.Printf("    {")
-			if flagSimple {
-				fmt.Printf("\"summary\":\"%s\"", item.summary)
-			} else {
-				fmt.Printf("\"summary\":\"%s\"", item.summary)
-				fmt.Printf(",\"sha\":\"%s\"", item.hash)
-
-				// print date
-				if flagAll || flagDate {
-					fmt.Printf(",\"date\":\"%s\"", item.date)
-				}
-			}
-			fmt.Printf("}")
-			if i > 0 {
-				fmt.Printf(",")
-			}
-			fmt.Println()
-		}
+	output, err := formatItemsJson(items, flagAll, flagDate, flagKanbanStatus, flagSimple)
+	if err != nil {
+		return fmt.Errorf("Unable to format items as JSON. %s", err)
 	}
-	fmt.Printf("]}\n")
+	fmt.Println(output)
+	return nil
+}
+
+// jsonItem is the JSON shape of an item; fields left empty by the flags are omitted.
+type jsonItem struct {
+	Summary string `json:"summary"`
+	Sha     string `json:"sha,omitempty"`
+	Date    string `json:"date,omitempty"`
+	Status  string `json:"status,omitempty"`
+}
+
+// formatItemsJson returns items as a JSON document, using encoding/json so summaries are escaped.
+func formatItemsJson(items []Item, flagAll bool, flagDate bool, flagKanbanStatus bool, flagSimple bool) (string, error) {
+	jsonItems := make([]jsonItem, 0, len(items))
+	for _, item := range items {
+		entry := jsonItem{Summary: item.summary}
+		if !flagSimple {
+			entry.Sha = item.hash
+			if flagAll || flagDate {
+				entry.Date = item.date.Format(time.DateOnly)
+			}
+			if flagAll || flagKanbanStatus {
+				entry.Status = item.status.ToString()
+			}
+		}
+		jsonItems = append(jsonItems, entry)
+	}
+
+	output, err := json.MarshalIndent(map[string][]jsonItem{"items": jsonItems}, "", "    ")
+	if err != nil {
+		return "", err
+	}
+	return string(output), nil
 }
 
 // printFormatYaml prints the items corresponding to hashes in YAML format.
-func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
-	fmt.Printf("items:\n")
-	for _, hash := range slices.Backward(hashes) {
-		if hash != "" {
-			item, _ := getItemObject(hash)
+func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagSimple bool) error {
+	items := loadListItems(hashes)
 
-			if flagSimple {
-				fmt.Printf("- %s", item.summary)
-				fmt.Println()
-			} else {
-				// print summary
-				fmt.Printf("- summary: ")
-				fmt.Printf(" %s", item.summary)
-				fmt.Println()
+	output, err := formatItemsYaml(items, flagAll, flagDate, flagKanbanStatus, flagFullHash, flagSimple)
+	if err != nil {
+		return fmt.Errorf("Unable to format items as YAML. %s", err)
+	}
+	fmt.Print(output)
+	return nil
+}
 
-				// print SHA
-				fmt.Printf("  sha: ")
-				printItemHash(hash, flagAll, flagSimple)
-				fmt.Println()
+// formatItemsYaml returns items as a YAML document. Every value is written as a
+// double-quoted string so summaries containing YAML syntax (": ", "#", leading "-")
+// and all-digit short hashes are read back as plain strings.
+func formatItemsYaml(items []Item, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagSimple bool) (string, error) {
+	if len(items) == 0 {
+		return "items: []\n", nil
+	}
 
-				// print date
-				if flagAll || flagDate {
-					fmt.Printf("  date: ")
-					printItemDate(item.date, flagAll || flagDate && !flagSimple)
-					fmt.Println()
-				}
-			}
+	var output strings.Builder
+	output.WriteString("items:\n")
+	for _, item := range items {
+		summary, err := yamlQuote(item.summary)
+		if err != nil {
+			return "", err
+		}
+		if flagSimple {
+			fmt.Fprintf(&output, "- %s\n", summary)
+			continue
+		}
+		fmt.Fprintf(&output, "- summary: %s\n", summary)
+
+		hash := item.hash
+		if !(flagAll || flagFullHash) && len(hash) > ListNumHashCharacters {
+			hash = hash[:ListNumHashCharacters]
+		}
+		fmt.Fprintf(&output, "  sha: \"%s\"\n", hash)
+
+		if flagAll || flagDate {
+			fmt.Fprintf(&output, "  date: \"%s\"\n", formatItemDate(item.date))
+		}
+		if flagAll || flagKanbanStatus {
+			fmt.Fprintf(&output, "  status: \"%s\"\n", item.status.ToString())
 		}
 	}
+	return output.String(), nil
+}
+
+// yamlQuote returns value as a double-quoted YAML string. YAML's double-quoted
+// style accepts JSON string escapes, so encoding/json does the escaping.
+func yamlQuote(value string) (string, error) {
+	var buffer strings.Builder
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(value); err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(buffer.String(), "\n"), nil
 }
 
 // buildInitialSpace returns the leading separator string for an item summary based on flagSimple.
@@ -442,19 +559,34 @@ func buildInitialSpace(flagSimple bool) string {
 }
 
 // printFormatTerminal prints the items corresponding to hashes in human-readable terminal format.
-func printFormatTerminal(hashes []string, flagAll bool, flagDate bool, flagSimple bool) {
+func printFormatTerminal(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagSimple bool) {
 	var initialSpace = buildInitialSpace(flagSimple)
 
-	for _, hash := range slices.Backward(hashes) {
-		if hash != "" {
-			item, _ := getItemObject(hash)
-			printItemHash(hash, flagAll, flagSimple)
-			printItemDate(item.date, (flagAll || flagDate) && !flagSimple)
-			printItemCompletionStatus(item.status.ToString(), flagAll && !flagSimple)
-			fmt.Printf("%s%s", initialSpace, item.summary)
-			fmt.Println()
-		}
+	for _, item := range loadListItems(hashes) {
+		printItemHash(item.hash, flagAll || flagFullHash, flagSimple)
+		printItemDate(item.date, (flagAll || flagDate) && !flagSimple)
+		printItemCompletionStatus(item.status.ToString(), (flagAll || flagKanbanStatus) && !flagSimple)
+		fmt.Printf("%s%s", initialSpace, item.summary)
+		fmt.Println()
 	}
+}
+
+// loadListItems returns the items for hashes, newest first. An item that cannot be
+// read is skipped with a warning on stderr, so JSON and YAML on stdout stay valid.
+func loadListItems(hashes []string) []Item {
+	var items []Item
+	for _, hash := range slices.Backward(hashes) {
+		if hash == "" {
+			continue
+		}
+		item, err := getItemObject(hash)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "WARNING: Skipping item %s because it could not be read. %s\n", hash, err)
+			continue
+		}
+		items = append(items, item)
+	}
+	return items
 }
 
 // printItemCompletionStatus prints the formatted completion status when printFlag is true.
@@ -467,19 +599,24 @@ func printItemCompletionStatus(status string, printFlag bool) {
 // printItemDate prints the formatted item date when printFlag is true.
 func printItemDate(date time.Time, printFlag bool) {
 	if printFlag {
-		fmt.Printf("%3s %3s %2s %4s",
-			date.Format("Mon"),
-			date.Format("Nov"),
-			date.Format("2"),
-			date.Format("2006"))
+		fmt.Print(formatItemDate(date))
 	}
 }
 
+// formatItemDate returns date in the list display form, e.g. "Wed Dec  9 2026".
+func formatItemDate(date time.Time) string {
+	return fmt.Sprintf("%3s %3s %2s %4s",
+		date.Format("Mon"),
+		date.Format("Jan"),
+		date.Format("2"),
+		date.Format("2006"))
+}
+
 // printItemHash prints the full or abbreviated colored item hash unless flagSimple is true.
-func printItemHash(hash string, flagAll bool, flagSimple bool) {
+func printItemHash(hash string, flagFullHash bool, flagSimple bool) {
 	if flagSimple {
 		return
-	} else if flagAll {
+	} else if flagFullHash {
 		fmt.Printf("%s%s %s", common.Green, hash, common.Reset)
 	} else {
 		fmt.Printf("%s%.*s %s", common.Green, ListNumHashCharacters, hash, common.Reset)
@@ -494,16 +631,36 @@ func getItemObject(hash string) (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
-	item := buildItem(hash, content[0])
-	return item, nil
+	if len(content) == 0 {
+		return Item{}, errors.New("item file is empty")
+	}
+	return buildItem(hash, content[0])
 }
 
 // buildItem parses a comma-delimited item record into an Item struct.
-func buildItem(hash string, content string) Item {
-	data := strings.Split(content, ",")
-	date, _ := time.Parse(time.DateOnly, data[0])
-	status, _ := strconv2.Atoi(data[1])
-	return Item{hash: hash, status: Status(status), date: date, summary: data[2]}
+func buildItem(hash string, content string) (Item, error) {
+	// Limit to 3 fields so commas inside the summary stay part of it.
+	data := strings.SplitN(content, ItemsDelimiter, 3)
+	if len(data) < 3 {
+		return Item{}, fmt.Errorf("item file is malformed: expected date, status and summary")
+	}
+	date, err := time.Parse(time.DateOnly, data[0])
+	if err != nil {
+		return Item{}, fmt.Errorf("item file has an invalid date %q", data[0])
+	}
+	status, err := strconv2.Atoi(data[1])
+	if err != nil || !Status(status).IsValid() {
+		return Item{}, fmt.Errorf("item file has an invalid status %q", data[1])
+	}
+	return Item{hash: hash, status: Status(status), date: date, summary: data[2]}, nil
+}
+
+// parseStatusOrDefault parses status, returning the default status when status is empty.
+func parseStatusOrDefault(status string) (Status, error) {
+	if status == "" {
+		return getDefaultStatus(), nil
+	}
+	return ParseStatus(status)
 }
 
 // getDefaultStatus returns the default Status assigned to new items.

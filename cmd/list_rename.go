@@ -4,7 +4,7 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
-	"fmt"
+	"errors"
 
 	"github.com/schmudu/fluidlist/internal/service"
 	"github.com/spf13/cobra"
@@ -16,13 +16,14 @@ var listRenameCmd = &cobra.Command{
 	Short: "Rename list",
 	Long: `Rename a list.
 Example usage: fl list rename work office`,
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) != 2 {
-			fmt.Println("ERROR: Must provide old and new list names with list rename command.  Example usage: `fl list rename <old-name> <new-name>`.")
-			return
+			return errors.New("Must provide old and new list names with list rename command.  Example usage: `fl list rename <old-name> <new-name>`.")
 		}
-		service.ValidateWorkspace()
-		service.RenameList(args[0], args[1])
+		if err := service.ValidateWorkspace(); err != nil {
+			return err
+		}
+		return service.RenameList(args[0], args[1])
 	},
 }
 

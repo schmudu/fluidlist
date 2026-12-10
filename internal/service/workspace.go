@@ -29,26 +29,26 @@ func GetListsPath() string {
 }
 
 // ValidateWorkspace verifies that the workspace lists and items directories exist.
-func ValidateWorkspace() {
-	validateDirLists()
-	validateDirItems()
+func ValidateWorkspace() error {
+	if err := validateDirLists(); err != nil {
+		return err
+	}
+	return validateDirItems()
 }
 
 // InitializeWorkspace creates and initializes the fluidlist workspace directories and default files.
-func InitializeWorkspace() {
+func InitializeWorkspace() error {
 	workspaceDir := GetWorkspaceDir()
-	initializeDirs(workspaceDir)
+	return initializeDirs(workspaceDir)
 }
 
 // GetCurrentListPath reads the context file and returns the path to the active list file.
 func GetCurrentListPath() (string, error) {
-	// read current context file and return path to list
-	listTitle, error := common.ReadFile(GetWorkspaceDir() + "/" + ContextFile)
-	if error != nil {
-		return "", error
+	listName, err := GetContext()
+	if err != nil {
+		return "", err
 	}
-
-	return GetListsPath() + "/" + listTitle[0], nil
+	return buildListPath(listName), nil
 }
 
 // initializeDir creates the directory at folderPath and reports whether it was newly created.
@@ -62,49 +62,58 @@ func initializeDir(folderPath string) bool {
 }
 
 // createDefaultList creates an empty default list file in folderPath.
-func createDefaultList(folderPath string) {
+func createDefaultList(folderPath string) error {
 	// write file default list in lists folder
-	common.WriteFileBytes(folderPath+"/"+DefaultList, nil)
+	return common.WriteFileBytes(folderPath+"/"+DefaultList, nil)
 }
 
 // initializeDirs sets up the workspace directory structure, context file, and default list.
-func initializeDirs(workspaceDir string) {
+func initializeDirs(workspaceDir string) error {
 	// create root dir
 	initializeDir(workspaceDir)
 
-	// create context file - tracks current list
-	common.WriteFileBytes(workspaceDir+"/"+ContextFile, []byte(DefaultList))
+	// create context file - tracks current list. Only when missing, so re-running
+	// init does not switch the user back to the default list.
+	contextPath := workspaceDir + "/" + ContextFile
+	if !common.FileExists(contextPath) {
+		if err := common.WriteFileBytes(contextPath, []byte(DefaultList)); err != nil {
+			return fmt.Errorf("Unable to initialize workspace at %s. %s", workspaceDir, err)
+		}
+	}
 
 	// create lists dir
 	var dirCreated = initializeDir(GetListsPath())
-	createDefaultList(GetListsPath())
 
-	if dirCreated {
-		// create items dir
-		initializeDir(GetItemsPath())
+	// create the default list only when missing, so re-running init does not empty it
+	if !common.FileExists(GetListsPath() + "/" + DefaultList) {
+		if err := createDefaultList(GetListsPath()); err != nil {
+			return fmt.Errorf("Unable to create the default list. %s", err)
+		}
 	}
+
+	// create items dir; also repairs a workspace whose items dir is missing
+	initializeDir(GetItemsPath())
 
 	if dirCreated {
 		fmt.Printf("INFO: Workspace folders created and initialized: %s\n", workspaceDir)
 	} else {
 		fmt.Printf("INFO: Workspace folders already initialized at location: %s\n", workspaceDir)
 	}
+	return nil
 }
 
-// validateDirLists checks that the lists directory exists and exits if it is missing.
-func validateDirLists() {
-	ok := common.FolderExists(GetListsPath())
-	if !ok {
-		fmt.Printf("ERROR: Lists directory '%s' does not exist.  Run '%s' and try again.\n", GetListsPath(), "fl init")
-		os.Exit(1)
+// validateDirLists returns an error if the lists directory is missing.
+func validateDirLists() error {
+	if !common.FolderExists(GetListsPath()) {
+		return fmt.Errorf("Lists directory '%s' does not exist.  Run '%s' and try again.", GetListsPath(), "fl init")
 	}
+	return nil
 }
 
-// validateDirItems checks that the items directory exists and exits if it is missing.
-func validateDirItems() {
-	ok := common.FolderExists(GetItemsPath())
-	if !ok {
-		fmt.Printf("ERROR: Items directory '%s' does not exist.  Run '%s' and try again.\n", GetItemsPath(), "fl init")
-		os.Exit(1)
+// validateDirItems returns an error if the items directory is missing.
+func validateDirItems() error {
+	if !common.FolderExists(GetItemsPath()) {
+		return fmt.Errorf("Items directory '%s' does not exist.  Run '%s' and try again.", GetItemsPath(), "fl init")
 	}
+	return nil
 }

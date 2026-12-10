@@ -14,9 +14,11 @@ var listCmd = &cobra.Command{
 	Short: "Manage lists",
 	Long: `List all available lists.  The list currently in use is marked with an asterisk.
 Example usage: fl list`,
-	Run: func(cmd *cobra.Command, args []string) {
-		service.ValidateWorkspace()
-		service.PrintLists()
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := service.ValidateWorkspace(); err != nil {
+			return err
+		}
+		return service.PrintLists()
 	},
 }
 

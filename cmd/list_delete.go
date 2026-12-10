@@ -4,7 +4,7 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
-	"fmt"
+	"errors"
 
 	"github.com/schmudu/fluidlist/internal/service"
 	"github.com/spf13/cobra"
@@ -16,13 +16,14 @@ var listDeleteCmd = &cobra.Command{
 	Short: "Delete list",
 	Long: `Delete a list and all items in it.  The list currently in use cannot be deleted.
 Example usage: fl list delete work`,
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) != 1 {
-			fmt.Println("ERROR: Must provide a single list name with list delete command.  Example usage: `fl list delete <name>`.")
-			return
+			return errors.New("Must provide a single list name with list delete command.  Example usage: `fl list delete <name>`.")
 		}
-		service.ValidateWorkspace()
-		service.DeleteList(args[0])
+		if err := service.ValidateWorkspace(); err != nil {
+			return err
+		}
+		return service.DeleteList(args[0])
 	},
 }
 

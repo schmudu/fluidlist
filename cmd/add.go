@@ -14,11 +14,14 @@ var addCmd = &cobra.Command{
 	Short: "Add item",
 	Long: `Add item to current list.
 Example usage: fl add -s "Hello World"`,
-	Run: func(cmd *cobra.Command, args []string) {
-		service.ValidateWorkspace()
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := service.ValidateWorkspace(); err != nil {
+			return err
+		}
 		summary, _ := cmd.Flags().GetString("summary")
 		date, _ := cmd.Flags().GetString("date")
-		service.AddItem(summary, date)
+		kanbanStatus, _ := cmd.Flags().GetString("kanban-status")
+		return service.AddItem(summary, date, kanbanStatus)
 	},
 }
 
@@ -37,4 +40,5 @@ func init() {
 	//addCmd.Flags().BoolP("title", "t", false, "Item title")
 	addCmd.Flags().StringP("summary", "s", "", "Summary of item")
 	addCmd.Flags().StringP("date", "d", "", "Date of item")
+	addCmd.Flags().StringP("kanban-status", "k", "", "Kanban status of item (todo, in-progress, done)")
 }

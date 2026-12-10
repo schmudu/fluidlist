@@ -4,7 +4,7 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
-	"fmt"
+	"errors"
 
 	"github.com/schmudu/fluidlist/internal/service"
 	"github.com/spf13/cobra"
@@ -16,22 +16,27 @@ var lsCmd = &cobra.Command{
 	Short: "List items in current context",
 	Long: `This command lists items in current context along with their hashes and dates.
 Example usage: fl ls --all --output yaml`,
-	Run: func(cmd *cobra.Command, args []string) {
-		date, err := cmd.Flags().GetBool("date")
-		all, err := cmd.Flags().GetBool("all")
-		output, err := cmd.Flags().GetString("output")
-		simple, err := cmd.Flags().GetBool("simple")
-		if err != nil {
-			return
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := service.ValidateWorkspace(); err != nil {
+			return err
 		}
+		// these flags are all registered below, so lookups cannot fail
+		date, _ := cmd.Flags().GetBool("date")
+		kanbanStatus, _ := cmd.Flags().GetBool("kanban-status")
+		fullHash, _ := cmd.Flags().GetBool("full-hash")
+		all, _ := cmd.Flags().GetBool("all")
+		output, _ := cmd.Flags().GetString("output")
+		simple, _ := cmd.Flags().GetBool("simple")
 		if simple && all {
-			fmt.Println("You cannot use --simple flag in conjunction with --all.")
-			return
+			return errors.New("You cannot use --simple flag in conjunction with --all.")
 		} else if simple && date {
-			fmt.Println("You cannot use --date flag in conjunction with --all.")
-			return
+			return errors.New("You cannot use --simple flag in conjunction with --date.")
+		} else if simple && kanbanStatus {
+			return errors.New("You cannot use --simple flag in conjunction with --kanban-status.")
+		} else if simple && fullHash {
+			return errors.New("You cannot use --simple flag in conjunction with --full-hash.")
 		}
-		service.ListItems(all, date, output, simple)
+		return service.ListItems(all, date, kanbanStatus, fullHash, output, simple)
 	},
 }
 
@@ -49,6 +54,8 @@ func init() {
 	// is called directly, e.g.:
 	// lsCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 	lsCmd.PersistentFlags().BoolP("date", "d", false, "Show date")
+	lsCmd.PersistentFlags().BoolP("kanban-status", "k", false, "Show kanban status")
+	lsCmd.PersistentFlags().BoolP("full-hash", "f", false, "Show full item hash")
 	lsCmd.PersistentFlags().BoolP("all", "a", false, "Show all attributes without truncate.")
 	lsCmd.PersistentFlags().StringP("output", "o", "", "Output in different formats. Available options: 'json' or 'yaml'.")
 	lsCmd.PersistentFlags().BoolP("simple", "s", false, "Only output item title.")

@@ -69,5 +69,5 @@ func ParseStatus(status string) (Status, error) {
 	case "done":
 		return StatusDone, nil
 	}
-	return StatusTodo, fmt.Errorf("invalid status - %s", status)
+	return StatusTodo, fmt.Errorf("invalid status - %s. Valid options: todo, in-progress, done", status)
 }

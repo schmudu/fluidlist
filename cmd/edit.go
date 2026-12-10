@@ -4,7 +4,7 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
-	"fmt"
+	"errors"
 
 	"github.com/schmudu/fluidlist/internal/service"
 	"github.com/spf13/cobra"
@@ -14,17 +14,19 @@ import (
 var editCmd = &cobra.Command{
 	Use:   "edit",
 	Short: "Edit item",
-	Long: `Edit item date, item summary, or completion state.
+	Long: `Edit item date, item summary, or kanban status.
 Example usage: fl edit abc123 -d 2025-11-01`,
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) == 0 {
-			fmt.Println("ERROR: Must provide hash with edit command.  Example usage: `fl edit <hash> -d 2026-01-007`.")
-			return
+			return errors.New("Must provide hash with edit command.  Example usage: `fl edit <hash> -d 2026-01-07`.")
+		}
+		if err := service.ValidateWorkspace(); err != nil {
+			return err
 		}
 		date, _ := cmd.Flags().GetString("date")
-		status, _ := cmd.Flags().GetString("completion-status")
+		status, _ := cmd.Flags().GetString("kanban-status")
 		summary, _ := cmd.Flags().GetString("summary")
-		service.EditItem(args[0], date, status, summary)
+		return service.EditItem(args[0], date, status, summary)
 	},
 }
 
@@ -41,6 +43,6 @@ func init() {
 	// Cobra supports local flags which will only run when this command
 	// is called directly, e.g.:
 	editCmd.Flags().StringP("date", "d", "", "New date")
-	editCmd.Flags().StringP("completion-status", "c", "", "New completion status")
+	editCmd.Flags().StringP("kanban-status", "k", "", "New kanban status (todo, in-progress, done)")
 	editCmd.Flags().StringP("summary", "s", "", "New summary")
 }
