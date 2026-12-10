@@ -1,6 +1,7 @@
 package service
 
 import (
+	"os"
 	"slices"
 	"testing"
 
@@ -41,5 +42,59 @@ func TestRemoveItemsSkipsItemFromAnotherList(t *testing.T) {
 	}
 	if after := readList(t, defaultListPath); !slices.Equal(after, defaultHashes) {
 		t.Errorf("default list after rm = %v, want %v", after, defaultHashes)
+	}
+}
+
+func TestValidateHash(t *testing.T) {
+	fullHash := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	tests := []struct {
+		hash    string
+		wantErr bool
+	}{
+		{"abcd", false},
+		{"0123456789", false},
+		{fullHash, false},
+		{"abc", true},
+		{fullHash + "0", true},
+		{"ABCDEF", true},
+		{"abcdxyz", true},
+		{"..//context", true},
+		{"../lists/default", true},
+		{"abcd/ef", true},
+	}
+
+	for _, tt := range tests {
+		if err := validateHash(tt.hash); (err != nil) != tt.wantErr {
+			t.Errorf("validateHash(%q) error = %v, wantErr %v", tt.hash, err, tt.wantErr)
+		}
+	}
+}
+
+func TestRemoveItemsIgnoresPathLikeHash(t *testing.T) {
+	listPath := setUpWorkspace(t)
+	contextPath := GetWorkspaceDir() + "/" + ContextFile
+	// Put "context" in the list so the current-list check alone would not stop it.
+	if err := os.WriteFile(listPath, []byte("..//context\n"), 0644); err != nil {
+		t.Fatalf("writing list: %v", err)
+	}
+
+	RemoveItems(listPath, []string{"..//context"})
+
+	if !common.FileExists(contextPath) {
+		t.Errorf("rm with a path-like hash deleted %s", contextPath)
+	}
+}
+
+func TestGetFullHashAcceptsMinimumLength(t *testing.T) {
+	listPath := setUpWorkspace(t)
+	AddItem("only item", "2026-12-01", "")
+	hash := readList(t, listPath)[0]
+
+	got, err := getFullHash(hash[:HashMinLength])
+	if err != nil {
+		t.Fatalf("getFullHash(%q) returned error: %v", hash[:HashMinLength], err)
+	}
+	if got != hash {
+		t.Errorf("getFullHash(%q) = %s, want %s", hash[:HashMinLength], got, hash)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	strconv2 "strconv"
@@ -33,17 +34,13 @@ const (
 	Yaml                  = "yaml"
 )
 
+var hashPattern = regexp.MustCompile("^[0-9a-f]+$")
+
 // EditItem validates the target hash and new field values, then updates the matching item.
 func EditItem(hash string, newDate string, newStatus string, newSummary string) {
-	if len(hash) < HashMinLength {
-		fmt.Println("Unable to find item using hash. Verify hash and try again.  Example usage: `fl edit <hash> -d 2026-01-007`.")
-		return
-	}
-
-	fullHash, err := getFullHashFromPartial(hash)
-
+	fullHash, err := getFullHash(hash)
 	if err != nil {
-		fmt.Printf("ERROR: Unable to find file with hash %s. %s\n", hash, err.Error())
+		fmt.Printf("ERROR: %s\n", err.Error())
 		return
 	}
 
@@ -184,26 +181,37 @@ func getFullHashFromPartial(shortHash string) (string, error) {
 
 // getFullHash validates hash and resolves a full or partial hash to an existing full item hash.
 func getFullHash(hash string) (string, error) {
-	var ok bool
-	var err error
-	var fullHash string
-	if len(hash) <= HashMinLength || len(hash) > HashFullLength {
-		return "", fmt.Errorf("Invalid hash %s.  Hash must be at least greater than %d and less than %d\n", hash, HashMinLength, HashFullLength)
-	} else if len(hash) == HashFullLength {
+	if err := validateHash(hash); err != nil {
+		return "", err
+	}
+	if len(hash) == HashFullLength {
 		// verify file exists
-		path := buildItemPath(hash)
-		ok = common.FileExists(path)
-		if !ok {
-			return "", fmt.Errorf("Invalid hash %s.  No matching file could be found.\n", hash)
+		if !common.FileExists(buildItemPath(hash)) {
+			return "", fmt.Errorf("Invalid hash %s.  No matching item could be found.", hash)
 		}
 		return hash, nil
-	} else {
-		fullHash, err = getFullHashFromPartial(hash)
-		if err != nil {
-			return "", fmt.Errorf("Invalid hash %s.  No matching file could be found.\n", hash)
-		}
-		return fullHash, nil
 	}
+	fullHash, err := getFullHashFromPartial(hash)
+	if errors.Is(err, os.ErrNotExist) {
+		// no item folder for this prefix
+		return "", fmt.Errorf("Invalid hash %s.  No matching item could be found.", hash)
+	} else if err != nil {
+		return "", fmt.Errorf("Invalid hash %s.  %s.", hash, err)
+	}
+	return fullHash, nil
+}
+
+// validateHash checks that hash is a full or partial item hash: lowercase hex and
+// between HashMinLength and HashFullLength characters. Hashes are turned into file
+// paths, so this also keeps input such as "../x" away from the filesystem.
+func validateHash(hash string) error {
+	if len(hash) < HashMinLength || len(hash) > HashFullLength {
+		return fmt.Errorf("Invalid hash %s.  Hash must be between %d and %d characters.", hash, HashMinLength, HashFullLength)
+	}
+	if !hashPattern.MatchString(hash) {
+		return fmt.Errorf("Invalid hash %s.  Hash may only contain the characters 0-9 and a-f.", hash)
+	}
+	return nil
 }
 
 // getValidItems resolves each hash in hashes and returns the set of full hashes that exist and are in listHashes.
@@ -217,7 +225,7 @@ func getValidItems(hashes []string, listHashes map[string]bool) map[string]bool 
 		fullHash, err = getFullHash(hash)
 
 		if err != nil {
-			fmt.Printf("Item with checksum %s does not exist.  Skipping item.\n", hash)
+			fmt.Printf("%s  Skipping item.\n", err)
 			continue
 		}
 
