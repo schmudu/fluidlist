@@ -487,12 +487,17 @@ func printItemCompletionStatus(status string, printFlag bool) {
 // printItemDate prints the formatted item date when printFlag is true.
 func printItemDate(date time.Time, printFlag bool) {
 	if printFlag {
-		fmt.Printf("%3s %3s %2s %4s",
-			date.Format("Mon"),
-			date.Format("Nov"),
-			date.Format("2"),
-			date.Format("2006"))
+		fmt.Print(formatItemDate(date))
 	}
+}
+
+// formatItemDate returns date in the list display form, e.g. "Wed Dec  9 2026".
+func formatItemDate(date time.Time) string {
+	return fmt.Sprintf("%3s %3s %2s %4s",
+		date.Format("Mon"),
+		date.Format("Jan"),
+		date.Format("2"),
+		date.Format("2006"))
 }
 
 // printItemHash prints the full or abbreviated colored item hash unless flagSimple is true.

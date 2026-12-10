@@ -68,3 +68,24 @@ func TestFindItemIndex(t *testing.T) {
 		})
 	}
 }
+
+func TestFormatItemDate(t *testing.T) {
+	tests := []struct {
+		date string
+		want string
+	}{
+		{"2026-01-15", "Thu Jan 15 2026"},
+		{"2026-11-01", "Sun Nov  1 2026"},
+		{"2026-12-09", "Wed Dec  9 2026"},
+	}
+
+	for _, tt := range tests {
+		date, err := time.Parse(time.DateOnly, tt.date)
+		if err != nil {
+			t.Fatalf("bad test date %q: %v", tt.date, err)
+		}
+		if got := formatItemDate(date); got != tt.want {
+			t.Errorf("formatItemDate(%s) = %q, want %q", tt.date, got, tt.want)
+		}
+	}
+}
