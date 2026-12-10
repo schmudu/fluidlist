@@ -236,13 +236,20 @@ func deleteIfEmpty(dirPath string) error {
 	return nil
 }
 
-// AddItem creates a new item with the given summary and date and adds it to the current list.
-func AddItem(summary string, date string) {
+// AddItem creates a new item with the given summary, date, and kanban status and adds it to the current list.
+// An empty kanbanStatus falls back to the default status.
+func AddItem(summary string, date string, kanbanStatus string) {
 	checksum := common.GetChecksum([]byte(common.CurrentTimeEpoch()))
 	folder, file := getItemPath(checksum)
 
 	// parse time
 	itemDate, err := common.ParseTime(date)
+	if err != nil {
+		fmt.Printf("ERROR: Unable to insert item due to error: %s\n", err)
+		return
+	}
+
+	status, err := parseStatusOrDefault(kanbanStatus)
 	if err != nil {
 		fmt.Printf("ERROR: Unable to insert item due to error: %s\n", err)
 		return
@@ -254,9 +261,6 @@ func AddItem(summary string, date string) {
 		fmt.Printf("ERROR: Unable to find current list. %s\n", err.Error())
 		return
 	}
-
-	// completion
-	status := getDefaultStatus()
 
 	folderPath := GetItemsPath() + "/" + folder
 	common.CreateFolder(folderPath)
@@ -504,6 +508,14 @@ func buildItem(hash string, content string) Item {
 	date, _ := time.Parse(time.DateOnly, data[0])
 	status, _ := strconv2.Atoi(data[1])
 	return Item{hash: hash, status: Status(status), date: date, summary: data[2]}
+}
+
+// parseStatusOrDefault parses status, returning the default status when status is empty.
+func parseStatusOrDefault(status string) (Status, error) {
+	if status == "" {
+		return getDefaultStatus(), nil
+	}
+	return ParseStatus(status)
 }
 
 // getDefaultStatus returns the default Status assigned to new items.

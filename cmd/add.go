@@ -18,7 +18,8 @@ Example usage: fl add -s "Hello World"`,
 		service.ValidateWorkspace()
 		summary, _ := cmd.Flags().GetString("summary")
 		date, _ := cmd.Flags().GetString("date")
-		service.AddItem(summary, date)
+		kanbanStatus, _ := cmd.Flags().GetString("kanban-status")
+		service.AddItem(summary, date, kanbanStatus)
 	},
 }
 
@@ -37,4 +38,5 @@ func init() {
 	//addCmd.Flags().BoolP("title", "t", false, "Item title")
 	addCmd.Flags().StringP("summary", "s", "", "Summary of item")
 	addCmd.Flags().StringP("date", "d", "", "Date of item")
+	addCmd.Flags().StringP("kanban-status", "k", "", "Kanban status of item (todo, in-progress, done)")
 }
