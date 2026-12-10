@@ -162,3 +162,28 @@ func TestAddItemWriteFailureLeavesListUnchanged(t *testing.T) {
 		t.Errorf("list changed after failed add: got %v, want %v", after, before)
 	}
 }
+
+func TestEditItemSkipsItemFromAnotherList(t *testing.T) {
+	defaultListPath := setUpWorkspace(t)
+	AddItem("default item", "2026-11-01", "")
+	defaultHashes := readList(t, defaultListPath)
+	AddList("other")
+	UseList("other")
+	otherListPath, err := GetCurrentListPath()
+	if err != nil {
+		t.Fatalf("GetCurrentListPath() returned error: %v", err)
+	}
+
+	EditItem(defaultHashes[0][:10], "2026-12-05", "todo", "")
+
+	if items := readList(t, otherListPath); len(items) != 0 {
+		t.Errorf("list 'other' after edit = %v, want it empty", items)
+	}
+	item, err := getItemObject(defaultHashes[0])
+	if err != nil {
+		t.Fatalf("getItemObject() returned error: %v", err)
+	}
+	if got := item.date.Format(time.DateOnly); got != "2026-11-01" || item.status != getDefaultStatus() {
+		t.Errorf("item changed by edit from another list: date %s, status %v", got, item.status)
+	}
+}

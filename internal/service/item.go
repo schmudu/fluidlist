@@ -47,6 +47,23 @@ func EditItem(hash string, newDate string, newStatus string, newSummary string) 
 		return
 	}
 
+	// The hash lookup searches every list, so only allow items in the current list;
+	// otherwise a date edit would insert the item into this list as well.
+	listPath, err := GetCurrentListPath()
+	if err != nil {
+		fmt.Printf("ERROR: Unable to find current list. %s\n", err.Error())
+		return
+	}
+	inList, err := listContainsHash(listPath, fullHash)
+	if err != nil {
+		fmt.Printf("ERROR: Unable to read current list. %s\n", err.Error())
+		return
+	}
+	if !inList {
+		fmt.Printf("ERROR: Item %s is not in the current list.\n", hash)
+		return
+	}
+
 	errList, parsedDate, parsedStatus, parsedSummary := validateItemAttributes(newDate, newStatus, newSummary)
 
 	if len(errList) != 0 {
@@ -69,11 +86,6 @@ func EditItem(hash string, newDate string, newStatus string, newSummary string) 
 		}
 
 		// step 1 - remove hash from current list
-		listPath, err := GetCurrentListPath()
-		if err != nil {
-			fmt.Printf("ERROR: Unable to find current list. %s\n", err.Error())
-			return
-		}
 		if err := common.DeleteHashesInFile(listPath, hashesToDelete); err != nil {
 			fmt.Printf("ERROR: Item %s was updated but could not be moved to its new date in the list. %s\n", hash, err.Error())
 			return
@@ -84,6 +96,15 @@ func EditItem(hash string, newDate string, newStatus string, newSummary string) 
 			fmt.Printf("ERROR: Item %s was removed from the list but could not be re-inserted. Its full hash is %s. %s\n", hash, fullHash, err.Error())
 		}
 	}
+}
+
+// listContainsHash reports whether the list file at listPath contains hash.
+func listContainsHash(listPath string, hash string) (bool, error) {
+	lines, err := common.ReadFile(listPath)
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(lines, hash), nil
 }
 
 func validateItemAttributes(newDate string, newStatus string, newSummary string) ([]error, time.Time, Status, string) {
