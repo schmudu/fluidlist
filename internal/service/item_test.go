@@ -93,7 +93,10 @@ func TestFormatItemDate(t *testing.T) {
 }
 
 func TestBuildItemKeepsCommasInSummary(t *testing.T) {
-	item := buildItem("abc123", "2026-12-09,0,eggs, milk, and bread")
+	item, err := buildItem("abc123", "2026-12-09,0,eggs, milk, and bread")
+	if err != nil {
+		t.Fatalf("buildItem() returned error: %v", err)
+	}
 
 	if item.summary != "eggs, milk, and bread" {
 		t.Errorf("summary = %q, want %q", item.summary, "eggs, milk, and bread")
@@ -233,5 +236,26 @@ func TestFormatItemsYamlEmptyList(t *testing.T) {
 	}
 	if got != "items: []\n" {
 		t.Errorf("formatItemsYaml(nil) = %q, want %q", got, "items: []\n")
+	}
+}
+
+func TestBuildItemRejectsMalformedContent(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{"too few fields", "2026-12-09,0"},
+		{"no delimiters", "just some text"},
+		{"bad date", "not-a-date,0,summary"},
+		{"non-numeric status", "2026-12-09,x,summary"},
+		{"unknown status", "2026-12-09,7,summary"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := buildItem("abc123", tt.content); err == nil {
+				t.Errorf("buildItem(%q) returned no error", tt.content)
+			}
+		})
 	}
 }

@@ -392,13 +392,7 @@ func printItemObjects(hashes []string, flagAll bool, flagDate bool, flagKanbanSt
 
 // printFormatJson prints the items corresponding to hashes in JSON format.
 func printFormatJson(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagSimple bool) {
-	var items []Item
-	for _, hash := range slices.Backward(hashes) {
-		if hash != "" {
-			item, _ := getItemObject(hash)
-			items = append(items, item)
-		}
-	}
+	items := loadListItems(hashes)
 
 	output, err := formatItemsJson(items, flagAll, flagDate, flagKanbanStatus, flagSimple)
 	if err != nil {
@@ -442,13 +436,7 @@ func formatItemsJson(items []Item, flagAll bool, flagDate bool, flagKanbanStatus
 
 // printFormatYaml prints the items corresponding to hashes in YAML format.
 func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagSimple bool) {
-	var items []Item
-	for _, hash := range slices.Backward(hashes) {
-		if hash != "" {
-			item, _ := getItemObject(hash)
-			items = append(items, item)
-		}
-	}
+	items := loadListItems(hashes)
 
 	output, err := formatItemsYaml(items, flagAll, flagDate, flagKanbanStatus, flagFullHash, flagSimple)
 	if err != nil {
@@ -519,16 +507,31 @@ func buildInitialSpace(flagSimple bool) string {
 func printFormatTerminal(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagSimple bool) {
 	var initialSpace = buildInitialSpace(flagSimple)
 
-	for _, hash := range slices.Backward(hashes) {
-		if hash != "" {
-			item, _ := getItemObject(hash)
-			printItemHash(hash, flagAll || flagFullHash, flagSimple)
-			printItemDate(item.date, (flagAll || flagDate) && !flagSimple)
-			printItemCompletionStatus(item.status.ToString(), (flagAll || flagKanbanStatus) && !flagSimple)
-			fmt.Printf("%s%s", initialSpace, item.summary)
-			fmt.Println()
-		}
+	for _, item := range loadListItems(hashes) {
+		printItemHash(item.hash, flagAll || flagFullHash, flagSimple)
+		printItemDate(item.date, (flagAll || flagDate) && !flagSimple)
+		printItemCompletionStatus(item.status.ToString(), (flagAll || flagKanbanStatus) && !flagSimple)
+		fmt.Printf("%s%s", initialSpace, item.summary)
+		fmt.Println()
 	}
+}
+
+// loadListItems returns the items for hashes, newest first. An item that cannot be
+// read is skipped with a warning on stderr, so JSON and YAML on stdout stay valid.
+func loadListItems(hashes []string) []Item {
+	var items []Item
+	for _, hash := range slices.Backward(hashes) {
+		if hash == "" {
+			continue
+		}
+		item, err := getItemObject(hash)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "WARNING: Skipping item %s because it could not be read. %s\n", hash, err)
+			continue
+		}
+		items = append(items, item)
+	}
+	return items
 }
 
 // printItemCompletionStatus prints the formatted completion status when printFlag is true.
@@ -573,17 +576,28 @@ func getItemObject(hash string) (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
-	item := buildItem(hash, content[0])
-	return item, nil
+	if len(content) == 0 {
+		return Item{}, errors.New("item file is empty")
+	}
+	return buildItem(hash, content[0])
 }
 
 // buildItem parses a comma-delimited item record into an Item struct.
-func buildItem(hash string, content string) Item {
+func buildItem(hash string, content string) (Item, error) {
 	// Limit to 3 fields so commas inside the summary stay part of it.
 	data := strings.SplitN(content, ItemsDelimiter, 3)
-	date, _ := time.Parse(time.DateOnly, data[0])
-	status, _ := strconv2.Atoi(data[1])
-	return Item{hash: hash, status: Status(status), date: date, summary: data[2]}
+	if len(data) < 3 {
+		return Item{}, fmt.Errorf("item file is malformed: expected date, status and summary")
+	}
+	date, err := time.Parse(time.DateOnly, data[0])
+	if err != nil {
+		return Item{}, fmt.Errorf("item file has an invalid date %q", data[0])
+	}
+	status, err := strconv2.Atoi(data[1])
+	if err != nil || !Status(status).IsValid() {
+		return Item{}, fmt.Errorf("item file has an invalid status %q", data[1])
+	}
+	return Item{hash: hash, status: Status(status), date: date, summary: data[2]}, nil
 }
 
 // parseStatusOrDefault parses status, returning the default status when status is empty.

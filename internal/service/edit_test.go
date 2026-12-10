@@ -114,3 +114,29 @@ func TestAddItemKeepsFutureDatesInOrder(t *testing.T) {
 		t.Errorf("list order = %v, want %v", summaries, want)
 	}
 }
+
+func TestLoadListItemsSkipsUnreadableItems(t *testing.T) {
+	setUpWorkspace(t)
+	AddItem("good", "2026-11-01", "")
+	AddItem("empty file", "2026-11-02", "")
+	AddItem("missing file", "2026-11-03", "")
+	AddItem("malformed", "2026-11-04", "")
+	listPath, _ := GetCurrentListPath()
+	hashes := readList(t, listPath)
+
+	if err := os.WriteFile(buildItemPath(hashes[1]), nil, 0644); err != nil {
+		t.Fatalf("emptying item file: %v", err)
+	}
+	if err := os.Remove(buildItemPath(hashes[2])); err != nil {
+		t.Fatalf("removing item file: %v", err)
+	}
+	if err := os.WriteFile(buildItemPath(hashes[3]), []byte("garbage"), 0644); err != nil {
+		t.Fatalf("corrupting item file: %v", err)
+	}
+
+	items := loadListItems(hashes)
+
+	if len(items) != 1 || items[0].summary != "good" {
+		t.Errorf("loadListItems() = %v, want only the readable item", items)
+	}
+}
