@@ -17,9 +17,14 @@ var rmCmd = &cobra.Command{
 	Long: `Remove item from current list.
 Example usage: fl rm abc123`,
 	Run: func(cmd *cobra.Command, args []string) {
-		listPath, error := service.GetCurrentListPath()
-		if error != nil {
-			fmt.Printf("Error: %v\n", error.Error())
+		if len(args) == 0 {
+			fmt.Println("ERROR: Must provide at least one hash with rm command.  Example usage: `fl rm <hash> [<hash>...]`.")
+			return
+		}
+		listPath, err := service.GetCurrentListPath()
+		if err != nil {
+			fmt.Printf("ERROR: Unable to find current list. %s\n", err.Error())
+			return
 		}
 		service.RemoveItems(listPath, args)
 	},
