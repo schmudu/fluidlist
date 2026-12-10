@@ -14,7 +14,7 @@ import (
 var editCmd = &cobra.Command{
 	Use:   "edit",
 	Short: "Edit item",
-	Long: `Edit item date, item summary, or completion state.
+	Long: `Edit item date, item summary, or kanban status.
 Example usage: fl edit abc123 -d 2025-11-01`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if len(args) == 0 {
@@ -22,7 +22,7 @@ Example usage: fl edit abc123 -d 2025-11-01`,
 			return
 		}
 		date, _ := cmd.Flags().GetString("date")
-		status, _ := cmd.Flags().GetString("completion-status")
+		status, _ := cmd.Flags().GetString("kanban-status")
 		summary, _ := cmd.Flags().GetString("summary")
 		service.EditItem(args[0], date, status, summary)
 	},
@@ -41,6 +41,6 @@ func init() {
 	// Cobra supports local flags which will only run when this command
 	// is called directly, e.g.:
 	editCmd.Flags().StringP("date", "d", "", "New date")
-	editCmd.Flags().StringP("completion-status", "c", "", "New completion status")
+	editCmd.Flags().StringP("kanban-status", "k", "", "New kanban status (todo, in-progress, done)")
 	editCmd.Flags().StringP("summary", "s", "", "New summary")
 }
