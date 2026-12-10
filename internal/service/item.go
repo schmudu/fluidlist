@@ -2,6 +2,7 @@ package service
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -383,36 +384,52 @@ func printItemObjects(hashes []string, flagAll bool, flagDate bool, flagKanbanSt
 
 // printFormatJson prints the items corresponding to hashes in JSON format.
 func printFormatJson(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagSimple bool) {
-	fmt.Printf("{\"items\": [\n")
-	for i, hash := range slices.Backward(hashes) {
+	var items []Item
+	for _, hash := range slices.Backward(hashes) {
 		if hash != "" {
 			item, _ := getItemObject(hash)
-
-			fmt.Printf("    {")
-			if flagSimple {
-				fmt.Printf("\"summary\":\"%s\"", item.summary)
-			} else {
-				fmt.Printf("\"summary\":\"%s\"", item.summary)
-				fmt.Printf(",\"sha\":\"%s\"", item.hash)
-
-				// print date
-				if flagAll || flagDate {
-					fmt.Printf(",\"date\":\"%s\"", item.date)
-				}
-
-				// print kanban status
-				if flagAll || flagKanbanStatus {
-					fmt.Printf(",\"status\":\"%s\"", item.status.ToString())
-				}
-			}
-			fmt.Printf("}")
-			if i > 0 {
-				fmt.Printf(",")
-			}
-			fmt.Println()
+			items = append(items, item)
 		}
 	}
-	fmt.Printf("]}\n")
+
+	output, err := formatItemsJson(items, flagAll, flagDate, flagKanbanStatus, flagSimple)
+	if err != nil {
+		fmt.Printf("ERROR: Unable to format items as JSON. %s\n", err)
+		return
+	}
+	fmt.Println(output)
+}
+
+// jsonItem is the JSON shape of an item; fields left empty by the flags are omitted.
+type jsonItem struct {
+	Summary string `json:"summary"`
+	Sha     string `json:"sha,omitempty"`
+	Date    string `json:"date,omitempty"`
+	Status  string `json:"status,omitempty"`
+}
+
+// formatItemsJson returns items as a JSON document, using encoding/json so summaries are escaped.
+func formatItemsJson(items []Item, flagAll bool, flagDate bool, flagKanbanStatus bool, flagSimple bool) (string, error) {
+	jsonItems := make([]jsonItem, 0, len(items))
+	for _, item := range items {
+		entry := jsonItem{Summary: item.summary}
+		if !flagSimple {
+			entry.Sha = item.hash
+			if flagAll || flagDate {
+				entry.Date = item.date.Format(time.DateOnly)
+			}
+			if flagAll || flagKanbanStatus {
+				entry.Status = item.status.ToString()
+			}
+		}
+		jsonItems = append(jsonItems, entry)
+	}
+
+	output, err := json.MarshalIndent(map[string][]jsonItem{"items": jsonItems}, "", "    ")
+	if err != nil {
+		return "", err
+	}
+	return string(output), nil
 }
 
 // printFormatYaml prints the items corresponding to hashes in YAML format.

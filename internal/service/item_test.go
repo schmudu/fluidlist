@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -101,5 +102,88 @@ func TestBuildItemKeepsCommasInSummary(t *testing.T) {
 	}
 	if want := "2026-12-09"; item.date.Format(time.DateOnly) != want {
 		t.Errorf("date = %s, want %s", item.date.Format(time.DateOnly), want)
+	}
+}
+
+func TestFormatItemsJsonEscapesSummaries(t *testing.T) {
+	date, _ := time.Parse(time.DateOnly, "2026-12-09")
+	items := []Item{
+		{hash: "abc123", status: StatusInProgress, date: date, summary: `say "hi" to C:\temp`},
+		{hash: "def456", status: StatusDone, date: date, summary: "plain"},
+	}
+
+	output, err := formatItemsJson(items, true, false, false, false)
+	if err != nil {
+		t.Fatalf("formatItemsJson() returned error: %v", err)
+	}
+
+	var parsed struct {
+		Items []map[string]string `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(output), &parsed); err != nil {
+		t.Fatalf("output is not valid JSON: %v\n%s", err, output)
+	}
+	if len(parsed.Items) != 2 {
+		t.Fatalf("got %d items, want 2", len(parsed.Items))
+	}
+	want := map[string]string{
+		"summary": `say "hi" to C:\temp`,
+		"sha":     "abc123",
+		"date":    "2026-12-09",
+		"status":  "in progress",
+	}
+	for key, value := range want {
+		if parsed.Items[0][key] != value {
+			t.Errorf("items[0][%q] = %q, want %q", key, parsed.Items[0][key], value)
+		}
+	}
+}
+
+func TestFormatItemsJsonFlags(t *testing.T) {
+	items := []Item{{hash: "abc123", status: StatusTodo, summary: "task"}}
+
+	tests := []struct {
+		name                      string
+		all, date, kanban, simple bool
+		wantKeys                  []string
+	}{
+		{"default", false, false, false, false, []string{"summary", "sha"}},
+		{"simple", false, false, false, true, []string{"summary"}},
+		{"date", false, true, false, false, []string{"summary", "sha", "date"}},
+		{"kanban", false, false, true, false, []string{"summary", "sha", "status"}},
+		{"all", true, false, false, false, []string{"summary", "sha", "date", "status"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			output, err := formatItemsJson(items, tt.all, tt.date, tt.kanban, tt.simple)
+			if err != nil {
+				t.Fatalf("formatItemsJson() returned error: %v", err)
+			}
+			var parsed struct {
+				Items []map[string]string `json:"items"`
+			}
+			if err := json.Unmarshal([]byte(output), &parsed); err != nil {
+				t.Fatalf("output is not valid JSON: %v", err)
+			}
+			if len(parsed.Items[0]) != len(tt.wantKeys) {
+				t.Errorf("got keys %v, want %v", parsed.Items[0], tt.wantKeys)
+			}
+			for _, key := range tt.wantKeys {
+				if _, ok := parsed.Items[0][key]; !ok {
+					t.Errorf("missing key %q in %v", key, parsed.Items[0])
+				}
+			}
+		})
+	}
+}
+
+func TestFormatItemsJsonEmptyList(t *testing.T) {
+	output, err := formatItemsJson(nil, false, false, false, false)
+	if err != nil {
+		t.Fatalf("formatItemsJson() returned error: %v", err)
+	}
+	if output != "{\n    \"items\": []\n}" {
+		t.Errorf("formatItemsJson(nil) = %q, want an empty items array", output)
 	}
 }
