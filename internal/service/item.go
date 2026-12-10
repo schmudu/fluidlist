@@ -1,6 +1,7 @@
 package service
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -239,7 +240,11 @@ func deleteIfEmpty(dirPath string) error {
 // AddItem creates a new item with the given summary, date, and kanban status and adds it to the current list.
 // An empty kanbanStatus falls back to the default status.
 func AddItem(summary string, date string, kanbanStatus string) {
-	checksum := common.GetChecksum([]byte(common.CurrentTimeEpoch()))
+	checksum, err := newItemHash()
+	if err != nil {
+		fmt.Printf("ERROR: Unable to generate item hash due to error: %s\n", err)
+		return
+	}
 	folder, file := getItemPath(checksum)
 
 	// parse time
@@ -273,6 +278,16 @@ func AddItem(summary string, date string, kanbanStatus string) {
 	} else {
 		common.AppendToFile(listPath, checksum)
 	}
+}
+
+// newItemHash returns a unique hash for a new item. It hashes random bytes
+// rather than the current time, which collided for items added in the same second.
+func newItemHash() (string, error) {
+	seed := make([]byte, 32)
+	if _, err := rand.Read(seed); err != nil {
+		return "", err
+	}
+	return common.GetChecksum(seed), nil
 }
 
 // insertIntoFile inserts checksum into the list file at path in chronological order by itemDate.
