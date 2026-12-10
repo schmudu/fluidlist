@@ -185,8 +185,8 @@ func getFullHash(hash string) (string, error) {
 	}
 }
 
-// getValidItems resolves each hash in hashes and returns a set of existing full item hashes.
-func getValidItems(hashes []string) map[string]bool {
+// getValidItems resolves each hash in hashes and returns the set of full hashes that exist and are in listHashes.
+func getValidItems(hashes []string, listHashes map[string]bool) map[string]bool {
 	validItems := make(map[string]bool)
 	var err error
 	var fullHash string
@@ -200,6 +200,13 @@ func getValidItems(hashes []string) map[string]bool {
 			continue
 		}
 
+		// The hash lookup searches every list, so only allow items in this list;
+		// otherwise rm would delete an item another list still points to.
+		if !listHashes[fullHash] {
+			fmt.Printf("Item with checksum %s is not in the current list.  Skipping item.\n", hash)
+			continue
+		}
+
 		validItems[fullHash] = true
 	}
 
@@ -208,7 +215,17 @@ func getValidItems(hashes []string) map[string]bool {
 
 // RemoveItems removes all valid items matching hashes from listPath and deletes their files.
 func RemoveItems(listPath string, hashes []string) {
-	validItems := getValidItems(hashes)
+	listLines, err := common.ReadFile(listPath)
+	if err != nil {
+		fmt.Printf("ERROR: Unable to read current list. %s\n", err)
+		return
+	}
+	listHashes := make(map[string]bool, len(listLines))
+	for _, line := range listLines {
+		listHashes[line] = true
+	}
+
+	validItems := getValidItems(hashes, listHashes)
 	deleteItemsFromList(listPath, validItems)
 }
 
