@@ -285,10 +285,8 @@ func AddItem(summary string, date string, kanbanStatus string) {
 	// write file
 	common.WriteFileBytes(folderPath+"/"+file, append([]byte(itemDate.Format(time.DateOnly)+ItemsDelimiter+status.Status()+ItemsDelimiter), []byte(summary)...))
 
-	if common.TimeIsInThePast(itemDate) {
-		insertIntoFile(listPath, checksum, itemDate)
-	} else {
-		common.AppendToFile(listPath, checksum)
+	if err := insertIntoFile(listPath, checksum, itemDate); err != nil {
+		fmt.Printf("ERROR: Item was saved but could not be added to the current list. Its full hash is %s. %s\n", checksum, err)
 	}
 }
 

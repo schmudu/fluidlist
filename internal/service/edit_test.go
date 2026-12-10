@@ -92,3 +92,25 @@ func TestAddItemRejectsEmptySummary(t *testing.T) {
 		t.Errorf("list has %d items after adding an empty summary, want 0", len(items))
 	}
 }
+
+func TestAddItemKeepsFutureDatesInOrder(t *testing.T) {
+	listPath := setUpWorkspace(t)
+
+	AddItem("february", "2099-02-01", "")
+	AddItem("today", "", "")
+	AddItem("january", "2099-01-01", "")
+	AddItem("march", "2099-03-01", "")
+
+	var summaries []string
+	for _, hash := range readList(t, listPath) {
+		item, err := getItemObject(hash)
+		if err != nil {
+			t.Fatalf("getItemObject(%s) returned error: %v", hash, err)
+		}
+		summaries = append(summaries, item.summary)
+	}
+	want := []string{"today", "january", "february", "march"}
+	if !slices.Equal(summaries, want) {
+		t.Errorf("list order = %v, want %v", summaries, want)
+	}
+}
