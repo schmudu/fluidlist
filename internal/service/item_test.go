@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -185,5 +186,52 @@ func TestFormatItemsJsonEmptyList(t *testing.T) {
 	}
 	if output != "{\n    \"items\": []\n}" {
 		t.Errorf("formatItemsJson(nil) = %q, want an empty items array", output)
+	}
+}
+
+func TestFormatItemsYaml(t *testing.T) {
+	date, _ := time.Parse(time.DateOnly, "2026-12-09")
+	items := []Item{
+		{hash: "1234567890abcdef", status: StatusInProgress, date: date, summary: `- note: "fix" #1 C:\temp`},
+	}
+
+	tests := []struct {
+		name                                string
+		all, date, kanban, fullHash, simple bool
+		want                                string
+	}{
+		{"default", false, false, false, false, false,
+			"items:\n- summary: \"- note: \\\"fix\\\" #1 C:\\\\temp\"\n  sha: \"1234567890\"\n"},
+		{"simple", false, false, false, false, true,
+			"items:\n- \"- note: \\\"fix\\\" #1 C:\\\\temp\"\n"},
+		{"full hash", false, false, false, true, false,
+			"items:\n- summary: \"- note: \\\"fix\\\" #1 C:\\\\temp\"\n  sha: \"1234567890abcdef\"\n"},
+		{"all", true, false, false, false, false,
+			"items:\n- summary: \"- note: \\\"fix\\\" #1 C:\\\\temp\"\n  sha: \"1234567890abcdef\"\n  date: \"Wed Dec  9 2026\"\n  status: \"in progress\"\n"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := formatItemsYaml(items, tt.all, tt.date, tt.kanban, tt.fullHash, tt.simple)
+			if err != nil {
+				t.Fatalf("formatItemsYaml() returned error: %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("formatItemsYaml() =\n%s\nwant\n%s", got, tt.want)
+			}
+			if strings.Contains(got, "\x1b") {
+				t.Errorf("formatItemsYaml() output contains terminal escape codes: %q", got)
+			}
+		})
+	}
+}
+
+func TestFormatItemsYamlEmptyList(t *testing.T) {
+	got, err := formatItemsYaml(nil, false, false, false, false, false)
+	if err != nil {
+		t.Fatalf("formatItemsYaml() returned error: %v", err)
+	}
+	if got != "items: []\n" {
+		t.Errorf("formatItemsYaml(nil) = %q, want %q", got, "items: []\n")
 	}
 }

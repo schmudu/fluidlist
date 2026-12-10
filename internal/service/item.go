@@ -434,40 +434,69 @@ func formatItemsJson(items []Item, flagAll bool, flagDate bool, flagKanbanStatus
 
 // printFormatYaml prints the items corresponding to hashes in YAML format.
 func printFormatYaml(hashes []string, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagSimple bool) {
-	fmt.Printf("items:\n")
+	var items []Item
 	for _, hash := range slices.Backward(hashes) {
 		if hash != "" {
 			item, _ := getItemObject(hash)
-
-			if flagSimple {
-				fmt.Printf("- %s", item.summary)
-				fmt.Println()
-			} else {
-				// print summary
-				fmt.Printf("- summary: ")
-				fmt.Printf(" %s", item.summary)
-				fmt.Println()
-
-				// print SHA
-				fmt.Printf("  sha: ")
-				printItemHash(hash, flagAll || flagFullHash, flagSimple)
-				fmt.Println()
-
-				// print date
-				if flagAll || flagDate {
-					fmt.Printf("  date: ")
-					printItemDate(item.date, flagAll || flagDate && !flagSimple)
-					fmt.Println()
-				}
-
-				// print kanban status
-				if flagAll || flagKanbanStatus {
-					fmt.Printf("  status: %s", item.status.ToString())
-					fmt.Println()
-				}
-			}
+			items = append(items, item)
 		}
 	}
+
+	output, err := formatItemsYaml(items, flagAll, flagDate, flagKanbanStatus, flagFullHash, flagSimple)
+	if err != nil {
+		fmt.Printf("ERROR: Unable to format items as YAML. %s\n", err)
+		return
+	}
+	fmt.Print(output)
+}
+
+// formatItemsYaml returns items as a YAML document. Every value is written as a
+// double-quoted string so summaries containing YAML syntax (": ", "#", leading "-")
+// and all-digit short hashes are read back as plain strings.
+func formatItemsYaml(items []Item, flagAll bool, flagDate bool, flagKanbanStatus bool, flagFullHash bool, flagSimple bool) (string, error) {
+	if len(items) == 0 {
+		return "items: []\n", nil
+	}
+
+	var output strings.Builder
+	output.WriteString("items:\n")
+	for _, item := range items {
+		summary, err := yamlQuote(item.summary)
+		if err != nil {
+			return "", err
+		}
+		if flagSimple {
+			fmt.Fprintf(&output, "- %s\n", summary)
+			continue
+		}
+		fmt.Fprintf(&output, "- summary: %s\n", summary)
+
+		hash := item.hash
+		if !(flagAll || flagFullHash) && len(hash) > ListNumHashCharacters {
+			hash = hash[:ListNumHashCharacters]
+		}
+		fmt.Fprintf(&output, "  sha: \"%s\"\n", hash)
+
+		if flagAll || flagDate {
+			fmt.Fprintf(&output, "  date: \"%s\"\n", formatItemDate(item.date))
+		}
+		if flagAll || flagKanbanStatus {
+			fmt.Fprintf(&output, "  status: \"%s\"\n", item.status.ToString())
+		}
+	}
+	return output.String(), nil
+}
+
+// yamlQuote returns value as a double-quoted YAML string. YAML's double-quoted
+// style accepts JSON string escapes, so encoding/json does the escaping.
+func yamlQuote(value string) (string, error) {
+	var buffer strings.Builder
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(value); err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(buffer.String(), "\n"), nil
 }
 
 // buildInitialSpace returns the leading separator string for an item summary based on flagSimple.
