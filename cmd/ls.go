@@ -30,7 +30,7 @@ Example usage: fl ls --all --output yaml`,
 			fmt.Println("You cannot use --simple flag in conjunction with --all.")
 			return
 		} else if simple && date {
-			fmt.Println("You cannot use --date flag in conjunction with --all.")
+			fmt.Println("You cannot use --simple flag in conjunction with --date.")
 			return
 		} else if simple && kanbanStatus {
 			fmt.Println("You cannot use --simple flag in conjunction with --kanban-status.")
