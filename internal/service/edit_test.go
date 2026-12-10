@@ -1,0 +1,74 @@
+package service
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// setUpWorkspace creates a workspace in a temporary HOME and returns the current list's path.
+func setUpWorkspace(t *testing.T) string {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	InitializeWorkspace()
+	listPath, err := GetCurrentListPath()
+	if err != nil {
+		t.Fatalf("GetCurrentListPath() returned error: %v", err)
+	}
+	return listPath
+}
+
+func readList(t *testing.T, listPath string) []string {
+	t.Helper()
+	content, err := os.ReadFile(listPath)
+	if err != nil {
+		t.Fatalf("reading list: %v", err)
+	}
+	return slices.DeleteFunc(strings.Split(string(content), "\n"), func(line string) bool { return line == "" })
+}
+
+func TestEditItemDateMovesItemInList(t *testing.T) {
+	listPath := setUpWorkspace(t)
+	AddItem("older", "2026-11-01", "")
+	AddItem("newer", "2026-12-01", "")
+	before := readList(t, listPath)
+
+	EditItem(before[0], "2026-12-05", "", "")
+
+	after := readList(t, listPath)
+	if !slices.Equal(after, []string{before[1], before[0]}) {
+		t.Errorf("list after edit = %v, want %v", after, []string{before[1], before[0]})
+	}
+	item, err := getItemObject(before[0])
+	if err != nil {
+		t.Fatalf("getItemObject() returned error: %v", err)
+	}
+	if got := item.date.Format(time.DateOnly); got != "2026-12-05" {
+		t.Errorf("item date = %s, want 2026-12-05", got)
+	}
+}
+
+func TestEditItemFailureLeavesListUnchanged(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read files without read permission")
+	}
+	listPath := setUpWorkspace(t)
+	AddItem("older", "2026-11-01", "")
+	AddItem("newer", "2026-12-01", "")
+	before := readList(t, listPath)
+
+	// Make the item unreadable so editItem fails.
+	itemPath := buildItemPath(before[0])
+	if err := os.Chmod(itemPath, 0); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	t.Cleanup(func() { os.Chmod(itemPath, 0644) })
+
+	EditItem(before[0], "2026-12-05", "", "")
+
+	if after := readList(t, listPath); !slices.Equal(after, before) {
+		t.Errorf("list changed after failed edit: got %v, want %v", after, before)
+	}
+}

@@ -60,6 +60,7 @@ func EditItem(hash string, newDate string, newStatus string, newSummary string) 
 	err = editItem(fullHash, parsedDate, parsedStatus, parsedSummary)
 	if err != nil {
 		fmt.Printf("ERROR: Unable to edit item %s. %s\n", hash, err.Error())
+		return
 	}
 
 	if newDate != "" {
@@ -70,14 +71,18 @@ func EditItem(hash string, newDate string, newStatus string, newSummary string) 
 		// step 1 - remove hash from current list
 		listPath, err := GetCurrentListPath()
 		if err != nil {
-			fmt.Printf("ERROR: Unable to find file %s. %s\n", listPath, err.Error())
+			fmt.Printf("ERROR: Unable to find current list. %s\n", err.Error())
 			return
 		}
-		common.DeleteHashesInFile(listPath, hashesToDelete)
+		if err := common.DeleteHashesInFile(listPath, hashesToDelete); err != nil {
+			fmt.Printf("ERROR: Item %s was updated but could not be moved to its new date in the list. %s\n", hash, err.Error())
+			return
+		}
 
 		// step 2 - insert hash into file
-		err = insertIntoFile(listPath, fullHash, parsedDate)
-		//func insertIntoFile(path string, checksum string, itemDate time.Time) error {
+		if err := insertIntoFile(listPath, fullHash, parsedDate); err != nil {
+			fmt.Printf("ERROR: Item %s was removed from the list but could not be re-inserted. Its full hash is %s. %s\n", hash, fullHash, err.Error())
+		}
 	}
 }
 
