@@ -525,7 +525,8 @@ func getItemObject(hash string) (Item, error) {
 
 // buildItem parses a comma-delimited item record into an Item struct.
 func buildItem(hash string, content string) Item {
-	data := strings.Split(content, ",")
+	// Limit to 3 fields so commas inside the summary stay part of it.
+	data := strings.SplitN(content, ItemsDelimiter, 3)
 	date, _ := time.Parse(time.DateOnly, data[0])
 	status, _ := strconv2.Atoi(data[1])
 	return Item{hash: hash, status: Status(status), date: date, summary: data[2]}

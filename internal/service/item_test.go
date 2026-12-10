@@ -89,3 +89,17 @@ func TestFormatItemDate(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildItemKeepsCommasInSummary(t *testing.T) {
+	item := buildItem("abc123", "2026-12-09,0,eggs, milk, and bread")
+
+	if item.summary != "eggs, milk, and bread" {
+		t.Errorf("summary = %q, want %q", item.summary, "eggs, milk, and bread")
+	}
+	if item.status != StatusTodo {
+		t.Errorf("status = %v, want %v", item.status, StatusTodo)
+	}
+	if want := "2026-12-09"; item.date.Format(time.DateOnly) != want {
+		t.Errorf("date = %s, want %s", item.date.Format(time.DateOnly), want)
+	}
+}
